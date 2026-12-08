@@ -83,3 +83,8 @@ are set in `config/region.json`. `npm run build` type-checks everything and buil
   (CC BY 4.0; the free API is for non-commercial use)
 - Avalanche bulletins: WSL Institute for Snow and Avalanche Research SLF
   ([bulletin archive](https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/))
+
+## Next
+
+[docs/alpine3d-phase2.md](docs/alpine3d-phase2.md) scopes running Alpine3D over the whole
+area instead of mapping 25 point simulations onto the terrain.
