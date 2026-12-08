@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The map colours carry meaning (slope classes, concern levels); keep dark-mode extensions from recolouring them. -->
+    <meta name="color-scheme" content="light" />
+    <meta name="darkreader-lock" />
+    <title>Snowmap</title>
+  </head>
+  <body>
+    <div id="scene" aria-label="3D terrain map. Click a slope to see its simulated snow profile."></div>
+
+    <header class="titlebar">
+      <h1 id="region-name">Snowmap</h1>
+      <label class="season">
+        <span class="visually-hidden">Season</span>
+        <select id="season"></select>
+      </label>
+    </header>
+
+    <nav class="layers" aria-label="Map layer">
+      <div class="layer-buttons" role="radiogroup" id="layer-buttons"></div>
+      <div class="legend" id="legend"></div>
+    </nav>
+
+    <section class="timeline" aria-label="Date">
+      <div class="timeline-head">
+        <output id="date-label" for="date"></output>
+        <span id="strip-caption" class="strip-caption"></span>
+      </div>
+      <canvas id="concern-strip" height="14" aria-hidden="true"></canvas>
+      <input type="range" id="date" min="0" max="0" value="0" aria-label="Date" />
+    </section>
+
+    <aside class="panel" id="panel" hidden aria-live="polite">
+      <button class="panel-close" id="panel-close" aria-label="Close profile">×</button>
+      <div id="panel-body"></div>
+    </aside>
+
+    <p class="disclaimer">
+      Model output for exploring the snowpack, not an avalanche forecast. Read the
+      <a href="https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/" target="_blank" rel="noopener">SLF avalanche bulletin</a>
+      before going into avalanche terrain.
+    </p>
+
+    <div class="loading" id="loading">Loading terrain…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

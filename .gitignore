@@ -1,0 +1,9 @@
+node_modules/
+web/dist/
+
+# Downloaded and generated data; recreate with `npm run pipeline`
+model/raw/
+model/input/
+model/runs/
+model/terrain/
+web/public/data/

@@ -1,0 +1,219 @@
+import "@fontsource/barlow-semi-condensed/400.css";
+import "@fontsource/barlow-semi-condensed/500.css";
+import "@fontsource/barlow-semi-condensed/600.css";
+import "./style.css";
+
+import * as THREE from "three";
+import type { SeasonIndex } from "../../shared/data-format.ts";
+import { loadDay, loadRegions, loadSeason, loadTerrain, type Terrain } from "./data.ts";
+import { CONCERN_COLORS, LAYERS, paintLayer, primaryStation, profileLookup, type LayerId } from "./layers.ts";
+import { profileLabel, renderPanel } from "./panel.ts";
+import { TerrainView, type PickedCell } from "./terrain.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+interface State {
+  regionId: string;
+  terrain: Terrain;
+  view: TerrainView;
+  season: SeasonIndex | null;
+  lookup: number[][] | null;
+  dateIdx: number;
+  layer: LayerId;
+  picked: PickedCell | null;
+}
+
+const dateFmt = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Zurich",
+});
+const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
+
+let state: State;
+let panelRequest = 0;
+
+function repaint() {
+  paintLayer(state.view.overlayData, state.layer, state.terrain, state.season, state.lookup, state.dateIdx);
+  state.view.setOverlayUpdated(state.layer !== "photo");
+}
+
+function renderLayerControls() {
+  const box = $("layer-buttons");
+  box.innerHTML = "";
+  for (const l of LAYERS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.role = "radio";
+    b.textContent = l.name;
+    b.setAttribute("aria-checked", String(l.id === state.layer));
+    b.addEventListener("click", () => {
+      state.layer = l.id;
+      renderLayerControls();
+      repaint();
+    });
+    box.appendChild(b);
+  }
+  const def = LAYERS.find((l) => l.id === state.layer)!;
+  const legend = $("legend");
+  legend.innerHTML =
+    `<p class="legend-title">${def.legendTitle}</p>` +
+    (def.legend.length
+      ? `<ul>${def.legend.map((i) => `<li><span style="background:${i.color}"></span>${i.label}</li>`).join("")}</ul>`
+      : "") +
+    (def.note ? `<p class="legend-note">${def.note}</p>` : "");
+}
+
+/** Profile the timeline strip follows: the picked cell's, or the top station's north slope. */
+function stripProfile(): { index: number; label: string } | null {
+  const { season, lookup, terrain } = state;
+  if (!season || !lookup) return null;
+  const stations = terrain.meta.stations;
+  if (state.picked) {
+    const st = primaryStation(terrain, state.picked.cell);
+    const sec = terrain.sector[state.picked.cell];
+    return { index: lookup[st][sec], label: profileLabel(stations[st], sec) };
+  }
+  const top = stations.length - 1;
+  return { index: lookup[top][1], label: profileLabel(stations[top], 1) };
+}
+
+function renderTimeline() {
+  const { season } = state;
+  const slider = $<HTMLInputElement>("date");
+  const label = $("date-label");
+  if (!season) {
+    label.textContent = "No model data for this season";
+    return;
+  }
+  slider.max = String(season.dates.length - 1);
+  slider.value = String(state.dateIdx);
+  const time = new Date(season.times[state.dateIdx]);
+  label.textContent = `${dateFmt.format(time)}, ${timeFmt.format(time)}`;
+
+  const canvas = $<HTMLCanvasElement>("concern-strip");
+  const sp = stripProfile();
+  $("strip-caption").textContent = sp ? `Model concern by day: ${sp.label}` : "";
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(14 * dpr);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, 14);
+  if (!sp) return;
+  const n = season.dates.length;
+  const levels = season.concern[sp.index];
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = CONCERN_COLORS[levels[i]];
+    const x0 = (i / n) * w;
+    ctx.fillRect(x0, 3, Math.max(1, w / n - 0.5), 8);
+  }
+  const xs = ((state.dateIdx + 0.5) / n) * w;
+  ctx.fillStyle = "#1f2a36";
+  ctx.fillRect(xs - 1, 0, 2, 14);
+}
+
+async function renderSelection() {
+  const panel = $("panel");
+  const { picked, season, lookup, terrain } = state;
+  state.view.showMarker(picked);
+  if (!picked) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const body = $("panel-body");
+  if (!season || !lookup) {
+    body.innerHTML = `<p class="note">No model data for this season.</p>`;
+    return;
+  }
+  const st = primaryStation(terrain, picked.cell);
+  const sec = terrain.sector[picked.cell];
+  const ref = season.profiles[lookup[st][sec]];
+  const request = ++panelRequest;
+  try {
+    const day = await loadDay(state.regionId, season.season, season.dates[state.dateIdx]);
+    if (request !== panelRequest) return; // a newer click or date change won
+    renderPanel(body, terrain, picked.x, picked.y, terrain.meta.stations[st], day.profiles[ref.id]);
+  } catch (err) {
+    if (request === panelRequest) body.innerHTML = `<p class="note">${(err as Error).message}</p>`;
+  }
+}
+
+async function selectSeason(id: string) {
+  state.season = await loadSeason(state.regionId, id);
+  state.lookup = profileLookup(state.terrain, state.season);
+  state.dateIdx = state.season.dates.length - 1;
+  repaint();
+  renderTimeline();
+  void renderSelection();
+}
+
+function loadTexture(url: string): Promise<THREE.Texture> {
+  return new Promise((resolve, reject) => new THREE.TextureLoader().load(url, resolve, undefined, () => reject(new Error(`Could not load ${url}`))));
+}
+
+async function main() {
+  const regions = await loadRegions();
+  const regionId = regions[0].id;
+  const terrain = await loadTerrain(regionId);
+  const imagery = await loadTexture(terrain.imageryUrl);
+  const view = new TerrainView($("scene"), terrain, imagery);
+  state = { regionId, terrain, view, season: null, lookup: null, dateIdx: 0, layer: "concern", picked: null };
+
+  $("region-name").textContent = terrain.meta.regionName;
+  document.title = `${terrain.meta.regionName} snowpack`;
+
+  const seasonSelect = $<HTMLSelectElement>("season");
+  for (const s of terrain.meta.seasons) {
+    const o = document.createElement("option");
+    o.value = s.id;
+    o.textContent = `Winter ${s.id}`;
+    seasonSelect.appendChild(o);
+  }
+  seasonSelect.addEventListener("change", () => void selectSeason(seasonSelect.value));
+
+  const slider = $<HTMLInputElement>("date");
+  slider.addEventListener("input", () => {
+    state.dateIdx = Number(slider.value);
+    repaint();
+    renderTimeline();
+    void renderSelection();
+  });
+
+  view.onPick = (p) => {
+    state.picked = p;
+    renderTimeline();
+    void renderSelection();
+  };
+  const closePanel = () => {
+    state.picked = null;
+    renderTimeline();
+    void renderSelection();
+  };
+  $("panel-close").addEventListener("click", closePanel);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.picked) closePanel();
+  });
+  window.addEventListener("resize", () => renderTimeline());
+
+  renderLayerControls();
+  if (terrain.meta.seasons.length) await selectSeason(terrain.meta.seasons[0].id);
+  else renderTimeline();
+
+  const attribution = document.createElement("p");
+  attribution.className = "attribution";
+  attribution.textContent = terrain.meta.attribution.join(". ") + ".";
+  document.body.appendChild(attribution);
+  $("loading").remove();
+}
+
+main().catch((err) => {
+  const box = $("loading");
+  box.classList.add("error");
+  box.textContent = (err as Error).message;
+  console.error(err);
+});

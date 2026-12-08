@@ -1,0 +1,26 @@
+{
+  "name": "snowmap",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch:imis": "node --disable-warning=ExperimentalWarning pipeline/fetch-imis.ts",
+    "model": "node --disable-warning=ExperimentalWarning pipeline/run-snowpack.ts",
+    "fetch:terrain": "node --disable-warning=ExperimentalWarning pipeline/fetch-terrain.ts",
+    "build:data": "node --disable-warning=ExperimentalWarning pipeline/build-web-data.ts",
+    "pipeline": "npm run fetch:imis && npm run model && npm run fetch:terrain && npm run build:data",
+    "dev": "vite web",
+    "build": "tsc --noEmit -p . && vite build web",
+    "preview": "vite preview web"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "geotiff": "^3.0.5",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
