@@ -1,17 +1,46 @@
 {
   "id": "davos-parsenn",
   "name": "Davos – Weissfluhjoch / Parsenn",
-  "bbox_lv95": { "minE": 2777000, "minN": 1185000, "maxE": 2785000, "maxN": 1193000 },
+  "bbox_lv95": {
+    "minE": 2777000,
+    "minN": 1185000,
+    "maxE": 2785000,
+    "maxN": 1193000
+  },
   "grid_resolution_m": 10,
   "imagery_px": 4096,
   "stations": [
-    { "code": "WFJ2", "note": "Weissfluhjoch 2536 m, SLF's reference study plot" },
-    { "code": "PAR2", "note": "Kreuzweg 2290 m, Parsenn" },
-    { "code": "SLF2", "note": "Davos Stilli 1563 m, valley floor" }
+    {
+      "code": "WFJ2",
+      "note": "Weissfluhjoch 2536 m, SLF's reference study plot"
+    },
+    {
+      "code": "DAV3",
+      "note": "Hanengretji 2455 m, 5 km south-west"
+    },
+    {
+      "code": "PAR2",
+      "note": "Kreuzweg 2290 m, Parsenn"
+    },
+    {
+      "code": "KLO2",
+      "note": "Madrisa 2147 m, 10 km north-east; fills the gap between the valley and the alpine stations"
+    },
+    {
+      "code": "SLF2",
+      "note": "Davos Stilli 1563 m, valley floor"
+    }
   ],
   "virtual_slope_angle_deg": 38,
   "seasons": {
-    "2026-27": { "start": "2026-10-01T00:00", "end": null },
-    "2025-26": { "start": "2025-10-01T00:00", "end": "2026-06-30T00:00" }
-  }
+    "2026-27": {
+      "start": "2026-10-01T00:00",
+      "end": null
+    },
+    "2025-26": {
+      "start": "2025-10-01T00:00",
+      "end": "2026-06-30T00:00"
+    }
+  },
+  "station_distance_penalty_m_per_km": 50
 }

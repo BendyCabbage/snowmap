@@ -9,15 +9,17 @@ going into avalanche terrain.
 
 ## How it works
 
-1. **Weather input**: IMIS automatic stations (WFJ2 Weissfluhjoch 2536 m, PAR2 Kreuzweg 2290 m,
-   SLF2 Davos 1563 m) from the SLF measurement data service.
+1. **Weather input**: five IMIS automatic stations from the SLF measurement data service:
+   WFJ2 Weissfluhjoch 2536 m, DAV3 Hanengretji 2455 m, PAR2 Kreuzweg 2290 m, KLO2 Madrisa 2147 m
+   and SLF2 Davos 1563 m.
 2. **Snow model**: SNOWPACK 3.7.0 runs each station in SLF's operational "virtual slopes" setup:
    the flat study plot plus four 38° slopes facing N, E, S and W, with wind-blown snow moved from
    the windward to the lee slope. New snow comes from measured snow depth (IMIS rain gauges are
    unheated and unusable in winter).
 3. **Map**: swissALTI3D terrain at 10 m. Each cell takes the profile of the station nearest in
-   elevation and the virtual slope matching its aspect (cells under 10° use the flat field).
-   Snow depth is interpolated between the stations above and below.
+   elevation (plus 50 m per km of horizontal distance) and the virtual slope matching its aspect
+   (cells under 10° use the flat field). Snow depth is interpolated between the two nearest
+   stations.
 4. **Model concern**: SNOWPACK's own stability class (from SSI and Sk38), its weakest layer and
    critical cut length, new snow, wind loading and wet snow, summarised by
    `pipeline/lib/concern.ts`. Shown only on slopes of 25° and more.
@@ -41,7 +43,7 @@ are set in `config/region.json`. `npm run build` type-checks everything and buil
 
 ## Known limitations
 
-- Three stations represent the whole area. Every N-facing slope at a similar elevation gets the
+- Five stations represent the whole area. Every N-facing slope at a similar elevation gets the
   same profile: no terrain shading, wind channelling or forest effects.
 - Concern thresholds are first guesses and have not been checked against SLF bulletins or field
   observations. SNOWPACK's stability classes tend to be conservative.

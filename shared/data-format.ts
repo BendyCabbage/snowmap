@@ -43,9 +43,10 @@ export interface TerrainMeta {
  * cells.bin: CELL_PLANES planes of width*height Uint8, row-major, north row first.
  *   0 slope angle in whole degrees
  *   1 aspect sector (SectorIndex)
- *   2 index of the station just below the cell's elevation (into TerrainMeta.stations)
- *   3 index of the station just above
- *   4 interpolation weight towards the upper station, 0..255
+ *   2 index of the nearest station (into TerrainMeta.stations), by elevation difference plus a
+ *     horizontal distance penalty; its profile is used for stability
+ *   3 index of the second-nearest station
+ *   4 interpolation weight towards the second station, 0..127
  * dem.f32: Float32 elevations in metres, same layout.
  */
 export const CELL_PLANES = 5;

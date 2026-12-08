@@ -12,6 +12,8 @@ export interface Region {
   imagery_px: number;
   stations: { code: string; note: string }[];
   virtual_slope_angle_deg: number;
+  /** Metres of elevation difference one km of horizontal distance counts as, when matching cells to stations. */
+  station_distance_penalty_m_per_km?: number;
   seasons: Record<string, { start: string; end: string | null }>;
 }
 

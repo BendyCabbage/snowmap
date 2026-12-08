@@ -1,7 +1,7 @@
 // Combine SNOWPACK output and terrain into the static files the viewer loads.
 //
-// Each grid cell is matched to a simulated profile by elevation (the stations above and below it)
-// and aspect (flat field, or the N/E/S/W virtual slope). This is the "virtual slopes" approach
+// Each grid cell is matched to a simulated profile by station (the two nearest by elevation plus a
+// horizontal distance penalty) and aspect (flat field, or the N/E/S/W virtual slope). This is the "virtual slopes" approach
 // SLF uses operationally: it captures elevation and aspect, but not terrain shading, wind
 // channelling or anything else specific to a single slope.
 //
@@ -99,25 +99,32 @@ function main() {
   const dem = new Float32Array(demBuf.buffer, demBuf.byteOffset, width * height);
   const { slope, sector } = slopeAndSector(dem, width, height, resolution);
 
+  // Each cell uses the two stations that are "closest" by elevation difference plus a horizontal
+  // distance penalty, so a nearby station is preferred over a distant one at the same height.
+  const penaltyPerM = (region.station_distance_penalty_m_per_km ?? 50) / 1000;
   const cells = new Uint8Array(CELL_PLANES * width * height);
   const N = width * height;
   for (let i = 0; i < N; i++) {
     const z = dem[i];
-    let lo = 0;
-    let hi = 0;
-    let wgt = 0;
-    if (z >= stations[stations.length - 1].elevation) {
-      lo = hi = stations.length - 1;
-    } else if (z > stations[0].elevation) {
-      hi = stations.findIndex((s) => s.elevation >= z);
-      lo = hi - 1;
-      wgt = (z - stations[lo].elevation) / (stations[hi].elevation - stations[lo].elevation);
+    const ce = demMeta.minE + ((i % width) + 0.5) * resolution;
+    const cn = demMeta.maxN - (Math.floor(i / width) + 0.5) * resolution;
+    let a = 0, da = Infinity, b = 0, db = Infinity;
+    for (let s = 0; s < stations.length; s++) {
+      const st = stations[s];
+      const d = Math.abs(z - st.elevation) + penaltyPerM * Math.hypot(ce - st.e, cn - st.n);
+      if (d < da) {
+        b = a; db = da; a = s; da = d;
+      } else if (d < db) {
+        b = s; db = d;
+      }
     }
+    // Inverse-distance weight towards the second station; at most 0.5 since da <= db.
+    const wgt = da + db > 0 ? da / (da + db) : 0;
     cells[i] = slope[i];
     cells[N + i] = sector[i];
-    cells[2 * N + i] = lo;
-    cells[3 * N + i] = hi;
-    cells[4 * N + i] = Math.round(wgt * 255);
+    cells[2 * N + i] = a;
+    cells[3 * N + i] = b;
+    cells[4 * N + i] = Math.floor(wgt * 255);
   }
   writeFileSync(join(outDir, "cells.bin"), cells);
   copyFileSync(join(terrainDir, "dem.f32"), join(outDir, "dem.f32"));

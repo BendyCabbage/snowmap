@@ -148,7 +148,9 @@ export class TerrainView {
     this.marker.visible = false;
     this.scene.add(this.marker);
 
+    const { minE, maxE, minN, maxN } = t.meta;
     for (const s of t.meta.stations) {
+      if (s.e < minE || s.e > maxE || s.n < minN || s.n > maxN) continue; // outside the map
       const el = document.createElement("div");
       el.className = "station-label";
       el.textContent = `${s.label} ${s.elevation.toFixed(0)} m`;
