@@ -1,8 +1,8 @@
 // Combine SNOWPACK output and terrain into the static files the viewer loads.
 //
 // Each grid cell is matched to a simulated profile by station (the two nearest by elevation plus a
-// horizontal distance penalty) and aspect (flat field, or the N/E/S/W virtual slope). This is the "virtual slopes" approach
-// SLF uses operationally: it captures elevation and aspect, but not terrain shading, wind
+// horizontal distance penalty) and aspect (flat field, or the N/E/S/W virtual slope).
+// This is the "virtual slopes" approach SLF uses operationally: it captures elevation and aspect, but not terrain shading, wind
 // channelling or anything else specific to a single slope.
 //
 // Usage: node pipeline/build-web-data.ts
@@ -12,35 +12,21 @@ import { join } from "node:path";
 import { loadRegion, ROOT } from "./lib/region.ts";
 import { readSmetHeader } from "./lib/smet.ts";
 import { wgs84ToLv95 } from "./lib/swisscoords.ts";
-import { readPro, toSnapshot, type ProfileSnapshot } from "./lib/pro.ts";
-import { MET, maxOver, readMet, rowAt, type MetSeries } from "./lib/met.ts";
 import { assessConcern } from "./lib/concern.ts";
+import { loadSeasonData, seasonOutputExists } from "./lib/season-data.ts";
+import { bulletinFor, readBulletins } from "./lib/bulletins.ts";
 import {
   CELL_PLANES,
-  SECTORS,
   type DayFile,
   type ProfileOut,
-  type ProfileRef,
   type SeasonIndex,
-  type SectorIndex,
   type StationInfo,
   type TerrainMeta,
 } from "../shared/data-format.ts";
 
 const FLAT_BELOW_DEG = 10;
-const PROFILE_HOUR_UTC = 6; // 07:00 CET: overnight conditions, as at the morning bulletin
-const EXPERIMENT = "snowmap";
 
 const round = (v: number, d = 1) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : 0);
-const isoDate = (t: Date) => t.toISOString().slice(0, 10);
-
-function profileId(station: string, sector: number) {
-  return `${station}-${SECTORS[sector]}`;
-}
-
-function fileId(station: string, sector: number) {
-  return sector === 0 ? station : `${station}${sector}`;
-}
 
 /** Horn's method slope (degrees) and aspect sector for each cell. */
 function slopeAndSector(dem: Float32Array, w: number, h: number, res: number): { slope: Uint8Array; sector: Uint8Array } {
@@ -132,74 +118,36 @@ function main() {
 
   // ---- Seasons ----
   const seasonInfos: TerrainMeta["seasons"] = [];
-  const profiles: ProfileRef[] = [];
-  for (const s of stations) for (let k = 0; k < SECTORS.length; k++) profiles.push({ id: profileId(s.code, k), station: s.code, sector: k as SectorIndex });
-
   for (const seasonId of Object.keys(region.seasons)) {
-    const runOut = join(ROOT, "model", "runs", seasonId, "output");
-    if (!existsSync(runOut)) {
+    if (!seasonOutputExists(seasonId)) {
       console.warn(`Skipping ${seasonId}: no model output (run "npm run model -- ${seasonId}")`);
       continue;
     }
-
-    // Read every profile series, keeping only the daily snapshot time (plus the very last record).
-    const snaps = new Map<string, Map<string, ProfileSnapshot>>(); // profile id -> date -> snapshot
-    const mets = new Map<string, MetSeries>();
-    const dateSet = new Set<string>();
-    const dateTime = new Map<string, Date>();
-    for (const p of profiles) {
-      const base = join(runOut, `${fileId(p.station, p.sector)}_${EXPERIMENT}`);
-      const recs = readPro(`${base}.pro`);
-      const byDate = new Map<string, ProfileSnapshot>();
-      for (const r of recs) {
-        if (r.time.getUTCHours() === PROFILE_HOUR_UTC && r.time.getUTCMinutes() === 0) byDate.set(isoDate(r.time), toSnapshot(r));
-      }
-      const last = recs[recs.length - 1];
-      if (last && !byDate.has(isoDate(last.time))) byDate.set(isoDate(last.time), toSnapshot(last));
-      snaps.set(p.id, byDate);
-      mets.set(p.id, readMet(`${base}.met`));
-      for (const [d, sn] of byDate) {
-        dateSet.add(d);
-        if (!dateTime.has(d) || dateTime.get(d)!.getTime() > sn.time.getTime()) dateTime.set(d, sn.time);
-      }
-    }
-    const dates = [...dateSet].sort().filter((d) => profiles.every((p) => snaps.get(p.id)!.has(d)));
+    const sd = loadSeasonData(seasonId, stations);
+    const { dates, times, profiles } = sd;
+    const bulletins = readBulletins(seasonId);
+    if (bulletins.length === 0) console.warn(`  ${seasonId}: no bulletins (run "npm run fetch:bulletins -- ${seasonId}")`);
 
     const index: SeasonIndex = {
       season: seasonId,
       dates,
-      times: dates.map((d) => dateTime.get(d)!.toISOString()),
+      times: times.map((t) => t.toISOString()),
       profiles,
       hs: profiles.map(() => []),
       concern: profiles.map(() => []),
       hn24: Object.fromEntries(stations.map((s) => [s.code, []])),
       hn72: Object.fromEntries(stations.map((s) => [s.code, []])),
+      bulletins: dates.map((d) => bulletinFor(bulletins, d)),
     };
 
     const daysDir = join(outDir, seasonId, "days");
     mkdirSync(daysDir, { recursive: true });
-    const hsAt = (m: MetSeries, t: Date) => {
-      const r = rowAt(m, t);
-      return r < 0 ? 0 : m.col(MET.hs)[r];
-    };
-
     for (const [di, date] of dates.entries()) {
-      const time = dateTime.get(date)!;
-      const day: DayFile = { date, time: time.toISOString(), profiles: {} };
+      const day: DayFile = { date, time: times[di].toISOString(), profiles: {} };
       for (const [pi, p] of profiles.entries()) {
-        const snap = snaps.get(p.id)!.get(date)!;
-        const met = mets.get(p.id)!;
-        const flat = mets.get(profileId(p.station, 0))!;
-        const r = rowAt(flat, time);
-        const hn24 = r < 0 ? 0 : flat.col(MET.hn24)[r] || 0;
-        const hn72 = r < 0 ? 0 : flat.col(MET.hn72)[r] || 0;
-        const before = new Date(time.getTime() - 72 * 3600e3);
-        const gainSlope = hsAt(met, time) - hsAt(met, before);
-        const gainFlat = hsAt(flat, time) - hsAt(flat, before);
-        const windLoad72 = p.sector === 0 ? 0 : Math.max(0, gainSlope - gainFlat);
-        const maxLwc24 = Math.max(0, maxOver(met, MET.lwc, time, 24));
-        const c = assessConcern(snap, { hn24, hn72, windLoad72, maxLwc24, isSlope: p.sector !== 0 });
-
+        const snap = sd.snaps[pi][di];
+        const ctx = sd.ctx[pi][di];
+        const c = assessConcern(snap, ctx);
         const L = snap.layers;
         const out: ProfileOut = {
           id: p.id,
@@ -218,9 +166,9 @@ function main() {
             sk38: round(c.weakLayer.sk38, 2),
             ccl: c.weakLayer.ccl === null ? null : round(c.weakLayer.ccl, 2),
           },
-          hn24: round(hn24),
-          hn72: round(hn72),
-          windLoad72: round(windLoad72),
+          hn24: round(ctx.hn24),
+          hn72: round(ctx.hn72),
+          drift168: Math.round(ctx.drift168 * 10) / 10,
           layers: {
             top: L.map((l) => round(l.top)),
             rho: L.map((l) => Math.round(l.rho)),
@@ -245,9 +193,9 @@ function main() {
     }
     writeFileSync(join(outDir, seasonId, "index.json"), JSON.stringify(index));
     seasonInfos.push({ id: seasonId, firstDate: dates[0], lastDate: dates[dates.length - 1] });
-    console.log(`${seasonId}: ${dates.length} days, ${profiles.length} profiles (${dates[0]} to ${dates[dates.length - 1]})`);
+    const withBulletin = index.bulletins!.filter(Boolean).length;
+    console.log(`${seasonId}: ${dates.length} days (${withBulletin} with a bulletin), ${profiles.length} profiles (${dates[0]} to ${dates[dates.length - 1]})`);
   }
-
   seasonInfos.sort((a, b) => (a.id < b.id ? 1 : -1));
   const meta: TerrainMeta = {
     regionId: region.id,
@@ -269,6 +217,7 @@ function main() {
       "Weather station data: WSL Institute for Snow and Avalanche Research SLF, IMIS network (doi:10.16904/envidat.406)",
       "Terrain and imagery: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE)",
       "Snow model: SNOWPACK 3.7.0, WSL Institute for Snow and Avalanche Research SLF",
+      "Avalanche bulletins: WSL Institute for Snow and Avalanche Research SLF",
     ],
   };
   writeFileSync(join(outDir, "terrain.json"), JSON.stringify(meta, null, 2));

@@ -14,6 +14,8 @@ export interface Region {
   virtual_slope_angle_deg: number;
   /** Metres of elevation difference one km of horizontal distance counts as, when matching cells to stations. */
   station_distance_penalty_m_per_km?: number;
+  /** SLF warning regions to compare with and show, e.g. CH-5123 (Davos). */
+  bulletin_regions?: string[];
   seasons: Record<string, { start: string; end: string | null }>;
 }
 

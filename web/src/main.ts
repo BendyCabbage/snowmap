@@ -7,6 +7,7 @@ import * as THREE from "three";
 import type { SeasonIndex } from "../../shared/data-format.ts";
 import { loadDay, loadRegions, loadSeason, loadTerrain, type Terrain } from "./data.ts";
 import { CONCERN_COLORS, LAYERS, paintLayer, primaryStation, profileLookup, type LayerId } from "./layers.ts";
+import { bulletinSummaryHtml } from "./bulletin.ts";
 import { profileLabel, renderPanel } from "./panel.ts";
 import { TerrainView, type PickedCell } from "./terrain.ts";
 
@@ -86,12 +87,14 @@ function renderTimeline() {
   const label = $("date-label");
   if (!season) {
     label.textContent = "No model data for this season";
+    $("bulletin").innerHTML = "";
     return;
   }
   slider.max = String(season.dates.length - 1);
   slider.value = String(state.dateIdx);
   const time = new Date(season.times[state.dateIdx]);
   label.textContent = `${dateFmt.format(time)}, ${timeFmt.format(time)}`;
+  $("bulletin").innerHTML = bulletinSummaryHtml(season.bulletins?.[state.dateIdx]);
 
   const canvas = $<HTMLCanvasElement>("concern-strip");
   const sp = stripProfile();
@@ -137,7 +140,7 @@ async function renderSelection() {
   try {
     const day = await loadDay(state.regionId, season.season, season.dates[state.dateIdx]);
     if (request !== panelRequest) return; // a newer click or date change won
-    renderPanel(body, terrain, picked.x, picked.y, terrain.meta.stations[st], day.profiles[ref.id]);
+    renderPanel(body, terrain, picked.x, picked.y, terrain.meta.stations[st], day.profiles[ref.id], season.bulletins?.[state.dateIdx]);
   } catch (err) {
     if (request === panelRequest) body.innerHTML = `<p class="note">${(err as Error).message}</p>`;
   }
@@ -204,9 +207,17 @@ async function main() {
   if (terrain.meta.seasons.length) await selectSeason(terrain.meta.seasons[0].id);
   else renderTimeline();
 
-  const attribution = document.createElement("p");
+  const attribution = document.createElement("details");
   attribution.className = "attribution";
-  attribution.textContent = terrain.meta.attribution.join(". ") + ".";
+  const summary = document.createElement("summary");
+  summary.textContent = "Data sources";
+  const list = document.createElement("ul");
+  for (const line of terrain.meta.attribution) {
+    const li = document.createElement("li");
+    li.textContent = line;
+    list.appendChild(li);
+  }
+  attribution.append(summary, list);
   document.body.appendChild(attribution);
   $("loading").remove();
 }

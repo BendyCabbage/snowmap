@@ -57,6 +57,29 @@ export interface ProfileRef {
   sector: SectorIndex;
 }
 
+/** Danger ratings and avalanche problems from one SLF bulletin, for the configured regions. */
+export interface BulletinSummary {
+  published: string; // ISO
+  validFrom: string;
+  validTo: string;
+  unscheduled: boolean;
+  regions: string[];
+  ratings: {
+    level: number; // 1 low .. 5 very high
+    subdivision: string | null; // "minus" | "neutral" | "plus"
+    period: string; // "all_day" | "earlier" | "later"
+    lower: number | null; // m, rating applies above this
+    upper: number | null; // m, rating applies below this
+  }[];
+  problems: {
+    type: string; // CAAML: new_snow, wind_slab, persistent_weak_layers, wet_snow, gliding_snow, no_distinct_avalanche_problem
+    period: string;
+    lower: number | null;
+    upper: number | null;
+    aspects: string[]; // N, NE, E, SE, S, SW, W, NW
+  }[];
+}
+
 /** <season>/index.json */
 export interface SeasonIndex {
   season: string;
@@ -70,6 +93,8 @@ export interface SeasonIndex {
   /** [station][date] new snow in 24 h / 72 h at the flat field, cm */
   hn24: Record<string, number[]>;
   hn72: Record<string, number[]>;
+  /** [date] SLF bulletin valid at midday that date, or null if none was found */
+  bulletins?: (BulletinSummary | null)[];
 }
 
 export interface WeakLayerOut {
@@ -107,7 +132,7 @@ export interface ProfileOut {
   weakLayer: WeakLayerOut | null;
   hn24: number;
   hn72: number;
-  windLoad72: number;
+  drift168: number; // SNOWPACK drift index at the station, max over 7 days, cm
   layers: LayersOut;
 }
 

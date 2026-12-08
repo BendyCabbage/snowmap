@@ -1,8 +1,10 @@
-import { SECTORS, type ProfileOut, type StationInfo } from "../../shared/data-format.ts";
+import { SECTORS, type BulletinSummary, type ProfileOut, type StationInfo } from "../../shared/data-format.ts";
+import { bulletinAtHtml } from "./bulletin.ts";
 import type { Terrain } from "./data.ts";
 import { CONCERN_COLORS, CONCERN_NAMES } from "./layers.ts";
 import { grainsPresent, renderProfileChart } from "./profile-chart.ts";
 
+const ASPECTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 const SECTOR_WORDS = ["flat field", "north-facing", "east-facing", "south-facing", "west-facing"];
 
@@ -23,6 +25,7 @@ function esc(s: string): string {
 }
 
 const fmtInt = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const fmtDrift = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 
 export function placeHeading(t: Terrain, x: number, y: number): string {
   const cell = y * t.meta.width + x;
@@ -43,9 +46,11 @@ export function renderPanel(
   y: number,
   station: StationInfo,
   p: ProfileOut,
+  bulletin: BulletinSummary | null | undefined,
 ): void {
   const cell = y * t.meta.width + x;
   const slope = t.slope[cell];
+  const aspect = slope < t.meta.flatBelowDeg ? null : ASPECTS[Math.round(aspectDegrees(t, x, y) / 45) % 8];
   const level = p.level;
   const source =
     p.sector === 0
@@ -79,12 +84,13 @@ export function renderPanel(
       </div>
     </div>
     <ul class="reasons">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+    ${bulletinAtHtml(bulletin, t.dem[cell], aspect)}
     ${weak}
     <dl class="stats">
       <div><dt>Snow depth</dt><dd>${fmtInt.format(p.hs)} cm</dd></div>
       <div><dt>New snow, 24 h</dt><dd>${fmtInt.format(p.hn24)} cm</dd></div>
       <div><dt>New snow, 3 days</dt><dd>${fmtInt.format(p.hn72)} cm</dd></div>
-      ${p.sector !== 0 ? `<div><dt>Wind-loaded, 3 days</dt><dd>${fmtInt.format(p.windLoad72)} cm</dd></div>` : ""}
+      <div><dt>Wind drift, 7 days</dt><dd>${fmtDrift.format(p.drift168)} cm</dd></div>
     </dl>
     <figure class="chart"></figure>
     <ul class="grain-legend"></ul>

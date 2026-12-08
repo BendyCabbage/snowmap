@@ -247,6 +247,60 @@ body:has(.panel:not([hidden])) .attribution {
   accent-color: var(--ink);
 }
 
+/* SLF bulletin for the selected day */
+.bulletin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 4px 0 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.bulletin:empty {
+  display: none;
+}
+
+.bulletin-source {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bulletin-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bulletin-problem,
+.bulletin-none {
+  color: var(--graphite);
+}
+
+.danger-chip {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(31, 42, 54, 0.25);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.danger-1 { background: #ccff66; }
+.danger-2 { background: #ffff00; }
+.danger-3 { background: #ff9900; }
+.danger-4 { background: #ff0000; color: #fff; }
+.danger-5 { background: #a80000; color: #fff; }
+
 /* Footer text */
 .disclaimer,
 .attribution {
@@ -272,8 +326,35 @@ body:has(.panel:not([hidden])) .attribution {
   max-width: 38%;
   text-align: right;
   color: var(--graphite);
-  font-size: 11px;
-  line-height: 1.25;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.attribution summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 500;
+  list-style-position: inside;
+}
+
+/* The list opens upwards, over the map, so the footer keeps its height. */
+.attribution ul {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: min(460px, 80vw);
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  text-align: left;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+
+.attribution li + li {
+  margin-top: 4px;
 }
 
 /* Profile panel */
@@ -383,6 +464,29 @@ body:has(.panel:not([hidden])) .attribution {
 
 .reasons li {
   margin-bottom: 3px;
+}
+
+.bulletin-here {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--glacier);
+  background: rgba(79, 134, 174, 0.08);
+}
+
+.bulletin-here .danger-chip {
+  margin-top: 1px;
+}
+
+.bulletin-here p {
+  margin: 0;
+}
+
+.bulletin-here a {
+  color: inherit;
+  font-weight: 600;
 }
 
 .weak-callout {

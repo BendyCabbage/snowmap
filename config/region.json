@@ -42,5 +42,8 @@
       "end": "2026-06-30T00:00"
     }
   },
-  "station_distance_penalty_m_per_km": 50
+  "station_distance_penalty_m_per_km": 50,
+  "bulletin_regions": [
+    "CH-5123"
+  ]
 }

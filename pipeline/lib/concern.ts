@@ -12,9 +12,12 @@ export type ConcernLevel = 0 | 1 | 2 | 3; // 0 no data / too little snow, 1 low,
 export interface ProblemContext {
   hn24: number; // cm new snow in 24 h (flat field)
   hn72: number; // cm new snow in 72 h (flat field)
-  windLoad72: number; // cm extra snow depth gained on this slope vs the flat field in 72 h
   maxLwc24: number; // kg/m2 max liquid water in the snowpack over the last 24 h
   isSlope: boolean;
+  drift72: number; // max of SNOWPACK's 24 h drift index over the last 3 days (flat field), cm
+  drift168: number; // the same over the last 7 days
+  transportDir: number | null; // where the snow-transporting wind came from over 7 days, degrees
+  isWindward: boolean; // this slope faces into that wind (within 45°), so it was scoured, not loaded
 }
 
 export interface Concern {
@@ -32,23 +35,44 @@ export interface Concern {
 
 const MIN_HS_CM = 10;
 
-// Thresholds (cm or kg/m2). Kept together so they are easy to review and tune.
-export const THRESHOLDS = {
-  newSnowModerate: 30, // HN72
-  newSnowHigh: 50,
-  windLoadModerate: 10, // extra cm on the slope vs flat in 72 h
-  windLoadHigh: 25,
+// Thresholds (cm or kg/m2) and how SNOWPACK's stability classes map to concern levels. Kept
+// together so they are easy to review; pipeline/validate.ts scores them against SLF bulletins.
+export interface Thresholds {
+  poorClassLevel: ConcernLevel;
+  fairClassLevel: ConcernLevel;
+  newSnowModerate: number;
+  newSnowHigh: number;
+  driftModerate: number;
+  driftHigh: number;
+  pwlMinSlab: number;
+  pwlMaxDepth: number;
+  pwlCcl: number;
+  wetLwc: number;
+}
+
+// Tuned against SLF bulletins (docs/validation.md): new snow, drift and wet thresholds from the
+// 2025-26 grid search, which also improved the 2026-27 check. The grid also wanted pwlCcl 0.2 and
+// fair profiles as low; both are kept as they were because together they cut persistent weak
+// layer detection from 61% to 41% for little gain, and missing a buried weak layer is the
+// costlier mistake.
+export const THRESHOLDS: Thresholds = {
+  poorClassLevel: 3, // SNOWPACK stability class 1 (poor)
+  fairClassLevel: 2, // class 3 (fair)
+  newSnowModerate: 20, // HN72, cm
+  newSnowHigh: 40,
+  driftModerate: 0.25, // cm, SNOWPACK drift index at any time in the last 7 days
+  driftHigh: 10, // cm, in the last 3 days
   pwlMinSlab: 15, // weak layer must be at least this deep to matter
   pwlMaxDepth: 150, // and shallow enough for a skier to affect
   pwlCcl: 0.4, // critical cut length below this means fractures propagate easily
-  wetLwc: 3,
-} as const;
+  wetLwc: 6, // kg/m2
+};
 
 function bump(level: ConcernLevel, to: ConcernLevel): ConcernLevel {
   return (Math.max(level, to) as ConcernLevel);
 }
 
-export function assessConcern(p: ProfileSnapshot, ctx: ProblemContext): Concern {
+export function assessConcern(p: ProfileSnapshot, ctx: ProblemContext, th: Thresholds = THRESHOLDS): Concern {
   const out: Concern = { level: 0, problems: [], reasons: [], weakLayer: null };
   if (p.hs < MIN_HS_CM) {
     out.reasons.push(`Less than ${MIN_HS_CM} cm of snow.`);
@@ -58,11 +82,11 @@ export function assessConcern(p: ProfileSnapshot, ctx: ProblemContext): Concern 
   // 1. SNOWPACK's own profile stability class (Schweizer & Bellaire), from SSI and Sk38.
   switch (p.stabilityClass) {
     case 1:
-      out.level = 3;
+      out.level = th.poorClassLevel;
       out.reasons.push("SNOWPACK rates this profile's stability as poor.");
       break;
     case 3:
-      out.level = 2;
+      out.level = th.fairClassLevel;
       out.reasons.push("SNOWPACK rates this profile's stability as fair.");
       break;
     case 5:
@@ -92,12 +116,12 @@ export function assessConcern(p: ProfileSnapshot, ctx: ProblemContext): Concern 
     out.weakLayer = { depth, grain, sk38: p.weakest.sk38, ccl: L.ccl, persistent };
     if (
       persistent &&
-      depth >= THRESHOLDS.pwlMinSlab &&
-      depth <= THRESHOLDS.pwlMaxDepth &&
+      depth >= th.pwlMinSlab &&
+      depth <= th.pwlMaxDepth &&
       L.ccl !== null &&
-      L.ccl < THRESHOLDS.pwlCcl
+      L.ccl < th.pwlCcl
     ) {
-      out.level = bump(out.level, p.stabilityClass === 1 ? 3 : 2);
+      out.level = bump(out.level, p.stabilityClass === 1 ? th.poorClassLevel : 2);
       out.problems.push("persistent weak layer");
       out.reasons.push(
         `Buried ${grain} ${depth.toFixed(0)} cm down with a critical cut length of ${L.ccl.toFixed(2)} m, ` +
@@ -107,25 +131,30 @@ export function assessConcern(p: ProfileSnapshot, ctx: ProblemContext): Concern 
   }
 
   // 3. New snow.
-  if (ctx.hn72 >= THRESHOLDS.newSnowHigh) {
+  if (ctx.hn72 >= th.newSnowHigh) {
     out.level = bump(out.level, 3);
     out.problems.push("new snow");
     out.reasons.push(`${ctx.hn72.toFixed(0)} cm of new snow in the last 3 days.`);
-  } else if (ctx.hn72 >= THRESHOLDS.newSnowModerate) {
+  } else if (ctx.hn72 >= th.newSnowModerate) {
     out.level = bump(out.level, 2);
     out.problems.push("new snow");
     out.reasons.push(`${ctx.hn72.toFixed(0)} cm of new snow in the last 3 days.`);
   }
 
-  // 4. Wind loading: SNOWPACK moves eroded snow from the windward to the lee virtual slope.
-  if (ctx.isSlope && ctx.windLoad72 >= THRESHOLDS.windLoadModerate) {
-    out.level = bump(out.level, ctx.windLoad72 >= THRESHOLDS.windLoadHigh ? 3 : 2);
+  // 4. Wind slab. SNOWPACK's drift index says how much snow the wind could move at the station;
+  // slopes facing into the transporting wind are scoured rather than loaded. Station winds are
+  // channelled by the local terrain, so the direction is rough and this is a weak indicator.
+  if (ctx.isSlope && !ctx.isWindward && ctx.drift168 >= th.driftModerate) {
+    out.level = bump(out.level, ctx.drift72 >= th.driftHigh ? 3 : 2);
     out.problems.push("wind slab");
-    out.reasons.push(`About ${ctx.windLoad72.toFixed(0)} cm more snow than the flat field in 3 days: wind-loaded.`);
+    out.reasons.push(
+      `Wind moved snow at the station in the last 7 days (drift index up to ${ctx.drift168.toFixed(0)} cm), ` +
+        "and this slope does not face into that wind, so fresh wind slabs are possible.",
+    );
   }
 
   // 5. Wet snow.
-  if (ctx.maxLwc24 >= THRESHOLDS.wetLwc) {
+  if (ctx.maxLwc24 >= th.wetLwc) {
     out.level = bump(out.level, 2);
     out.problems.push("wet snow");
     out.reasons.push(`Liquid water in the snowpack in the last 24 h (${ctx.maxLwc24.toFixed(1)} kg/m²).`);
