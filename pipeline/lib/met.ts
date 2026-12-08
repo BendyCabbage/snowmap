@@ -52,6 +52,29 @@ export function readMet(path: string): MetSeries {
   };
 }
 
+/** Rows of `a`, then the rows of `b` that come after them (a forecast run continuing a measured one). */
+export function concatMet(a: MetSeries, b: MetSeries): MetSeries {
+  const lastA = a.time.length ? a.time[a.time.length - 1].getTime() : -Infinity;
+  const from = b.time.findIndex((t) => t.getTime() > lastA);
+  const skip = from < 0 ? b.time.length : from;
+  const cache = new Map<string, Float64Array>();
+  return {
+    time: [...a.time, ...b.time.slice(skip)],
+    col(name: string) {
+      let c = cache.get(name);
+      if (!c) {
+        const ca = a.col(name);
+        const cb = b.col(name).subarray(skip);
+        c = new Float64Array(ca.length + cb.length);
+        c.set(ca);
+        c.set(cb, ca.length);
+        cache.set(name, c);
+      }
+      return c;
+    },
+  };
+}
+
 /** Index of the last row at or before t (rows are hourly and sorted). */
 export function rowAt(m: MetSeries, t: Date): number {
   const target = t.getTime();

@@ -69,3 +69,5 @@ Change: `fairClassLevel` 2 → 1, `pwlCcl` 0.4 → 0.2
 - One season of tuning, at one region. The check season is short so far.
 - The bulletin covers the whole Davos region; the model represents five stations.
 - Agreement with the bulletin is a sanity check, not proof the model is right on any one slope.
+- Wind slab detection is weak. Station winds are channelled by the terrain around each station,
+  so the transport direction, and with it which slopes are loaded, is only a rough guess.

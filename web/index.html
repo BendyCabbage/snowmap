@@ -26,7 +26,10 @@
 
     <section class="timeline" aria-label="Date">
       <div class="timeline-head">
-        <output id="date-label" for="date"></output>
+        <span class="date-group">
+          <output id="date-label" for="date"></output>
+          <span id="forecast-badge" class="forecast-badge" hidden>Forecast</span>
+        </span>
         <span id="strip-caption" class="strip-caption"></span>
       </div>
       <canvas id="concern-strip" height="14" aria-hidden="true"></canvas>

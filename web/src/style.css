@@ -222,6 +222,25 @@ body:has(.panel:not([hidden])) .attribution {
   gap: 12px;
 }
 
+.date-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.forecast-badge {
+  padding: 1px 8px;
+  border: 1px dashed var(--glacier);
+  border-radius: 999px;
+  color: var(--glacier);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.forecast-badge[hidden] {
+  display: none;
+}
+
 #date-label {
   font-size: 19px;
   font-weight: 600;
@@ -464,6 +483,15 @@ body:has(.panel:not([hidden])) .attribution {
 
 .reasons li {
   margin-bottom: 3px;
+}
+
+.forecast-note {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--glacier);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 14px;
 }
 
 .bulletin-here {

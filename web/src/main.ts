@@ -32,6 +32,25 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Zurich",
 });
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
+const runFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Zurich",
+});
+const zurichDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }); // YYYY-MM-DD
+
+function isForecast(season: SeasonIndex, i: number): boolean {
+  return season.forecastFrom !== undefined && i >= season.forecastFrom;
+}
+
+/** Note shown on forecast days, in the panel. */
+function forecastNotice(season: SeasonIndex): string {
+  const f = season.forecast;
+  const run = f?.initialised ? ` (weather model run ${runFmt.format(new Date(f.initialised))})` : "";
+  return `Forecast: SNOWPACK driven by ${f?.source ?? "a weather forecast"}${run}, not by station measurements. New snow comes from forecast precipitation, so treat amounts as rough.`;
+}
 
 let state: State;
 let panelRequest = 0;
@@ -94,7 +113,8 @@ function renderTimeline() {
   slider.value = String(state.dateIdx);
   const time = new Date(season.times[state.dateIdx]);
   label.textContent = `${dateFmt.format(time)}, ${timeFmt.format(time)}`;
-  $("bulletin").innerHTML = bulletinSummaryHtml(season.bulletins?.[state.dateIdx]);
+  $("forecast-badge").hidden = !isForecast(season, state.dateIdx);
+  $("bulletin").innerHTML = bulletinSummaryHtml(season.bulletins?.[state.dateIdx], isForecast(season, state.dateIdx));
 
   const canvas = $<HTMLCanvasElement>("concern-strip");
   const sp = stripProfile();
@@ -110,9 +130,19 @@ function renderTimeline() {
   const n = season.dates.length;
   const levels = season.concern[sp.index];
   for (let i = 0; i < n; i++) {
-    ctx.fillStyle = CONCERN_COLORS[levels[i]];
     const x0 = (i / n) * w;
-    ctx.fillRect(x0, 3, Math.max(1, w / n - 0.5), 8);
+    const bw = Math.max(1, w / n - 0.5);
+    ctx.fillStyle = CONCERN_COLORS[levels[i]];
+    if (isForecast(season, i)) {
+      // Forecast days: a thinner bar with an outline, so they read as less certain.
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(x0, 5, bw, 4);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = CONCERN_COLORS[levels[i]];
+      ctx.strokeRect(x0 + 0.5, 3.5, bw - 1, 7);
+    } else {
+      ctx.fillRect(x0, 3, bw, 8);
+    }
   }
   const xs = ((state.dateIdx + 0.5) / n) * w;
   ctx.fillStyle = "#1f2a36";
@@ -140,7 +170,16 @@ async function renderSelection() {
   try {
     const day = await loadDay(state.regionId, season.season, season.dates[state.dateIdx]);
     if (request !== panelRequest) return; // a newer click or date change won
-    renderPanel(body, terrain, picked.x, picked.y, terrain.meta.stations[st], day.profiles[ref.id], season.bulletins?.[state.dateIdx]);
+    renderPanel(
+      body,
+      terrain,
+      picked.x,
+      picked.y,
+      terrain.meta.stations[st],
+      day.profiles[ref.id],
+      season.bulletins?.[state.dateIdx],
+      isForecast(season, state.dateIdx) ? forecastNotice(season) : null,
+    );
   } catch (err) {
     if (request === panelRequest) body.innerHTML = `<p class="note">${(err as Error).message}</p>`;
   }
@@ -149,7 +188,10 @@ async function renderSelection() {
 async function selectSeason(id: string) {
   state.season = await loadSeason(state.regionId, id);
   state.lookup = profileLookup(state.terrain, state.season);
-  state.dateIdx = state.season.dates.length - 1;
+  // Open on today if the season has it (often a forecast day: station data lags about a day),
+  // otherwise on the last day.
+  const today = state.season.dates.indexOf(zurichDate.format(new Date()));
+  state.dateIdx = today >= 0 ? today : state.season.dates.length - 1;
   repaint();
   renderTimeline();
   void renderSelection();

@@ -5,10 +5,11 @@
   "scripts": {
     "fetch:imis": "node --disable-warning=ExperimentalWarning pipeline/fetch-imis.ts",
     "model": "node --disable-warning=ExperimentalWarning pipeline/run-snowpack.ts",
+    "forecast": "node --disable-warning=ExperimentalWarning pipeline/forecast.ts",
     "fetch:bulletins": "node --disable-warning=ExperimentalWarning pipeline/fetch-bulletins.ts",
     "fetch:terrain": "node --disable-warning=ExperimentalWarning pipeline/fetch-terrain.ts",
     "build:data": "node --disable-warning=ExperimentalWarning pipeline/build-web-data.ts",
-    "pipeline": "npm run fetch:imis && npm run model && npm run fetch:bulletins && npm run fetch:terrain && npm run build:data",
+    "pipeline": "npm run fetch:imis && npm run model && npm run forecast && npm run fetch:bulletins && npm run fetch:terrain && npm run build:data",
     "dev": "vite web",
     "build": "tsc --noEmit -p . && vite build web",
     "preview": "vite preview web",

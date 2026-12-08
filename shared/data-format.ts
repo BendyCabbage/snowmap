@@ -80,6 +80,14 @@ export interface BulletinSummary {
   }[];
 }
 
+/** Where the forecast days in a season index come from. */
+export interface ForecastInfo {
+  source: string;
+  initialised: string | null; // weather model run time, ISO
+  restart: string; // end of the measured run the forecast continues, ISO
+  end: string;
+}
+
 /** <season>/index.json */
 export interface SeasonIndex {
   season: string;
@@ -95,6 +103,9 @@ export interface SeasonIndex {
   hn72: Record<string, number[]>;
   /** [date] SLF bulletin valid at midday that date, or null if none was found */
   bulletins?: (BulletinSummary | null)[];
+  /** Dates from this index on are SNOWPACK driven by a weather forecast, not by measurements. */
+  forecastFrom?: number;
+  forecast?: ForecastInfo;
 }
 
 export interface WeakLayerOut {

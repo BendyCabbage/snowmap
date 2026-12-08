@@ -13,7 +13,7 @@ import { loadRegion, ROOT } from "./lib/region.ts";
 import { readSmetHeader } from "./lib/smet.ts";
 import { wgs84ToLv95 } from "./lib/swisscoords.ts";
 import { assessConcern } from "./lib/concern.ts";
-import { loadSeasonData, seasonOutputExists } from "./lib/season-data.ts";
+import { forecastRunDir, loadSeasonData, seasonOutputExists } from "./lib/season-data.ts";
 import { bulletinFor, readBulletins } from "./lib/bulletins.ts";
 import {
   CELL_PLANES,
@@ -123,7 +123,7 @@ function main() {
       console.warn(`Skipping ${seasonId}: no model output (run "npm run model -- ${seasonId}")`);
       continue;
     }
-    const sd = loadSeasonData(seasonId, stations);
+    const sd = loadSeasonData(seasonId, stations, true);
     const { dates, times, profiles } = sd;
     const bulletins = readBulletins(seasonId);
     if (bulletins.length === 0) console.warn(`  ${seasonId}: no bulletins (run "npm run fetch:bulletins -- ${seasonId}")`);
@@ -139,8 +139,13 @@ function main() {
       hn72: Object.fromEntries(stations.map((s) => [s.code, []])),
       bulletins: dates.map((d) => bulletinFor(bulletins, d)),
     };
+    if (sd.forecastFrom !== null) {
+      index.forecastFrom = sd.forecastFrom;
+      index.forecast = JSON.parse(readFileSync(join(forecastRunDir(seasonId), "forecast.json"), "utf8"));
+    }
 
     const daysDir = join(outDir, seasonId, "days");
+    rmSync(daysDir, { recursive: true, force: true }); // drop forecast days a newer run replaced
     mkdirSync(daysDir, { recursive: true });
     for (const [di, date] of dates.entries()) {
       const day: DayFile = { date, time: times[di].toISOString(), profiles: {} };
@@ -194,7 +199,8 @@ function main() {
     writeFileSync(join(outDir, seasonId, "index.json"), JSON.stringify(index));
     seasonInfos.push({ id: seasonId, firstDate: dates[0], lastDate: dates[dates.length - 1] });
     const withBulletin = index.bulletins!.filter(Boolean).length;
-    console.log(`${seasonId}: ${dates.length} days (${withBulletin} with a bulletin), ${profiles.length} profiles (${dates[0]} to ${dates[dates.length - 1]})`);
+    const fc = sd.forecastFrom === null ? "" : `, forecast from ${dates[sd.forecastFrom]}`;
+    console.log(`${seasonId}: ${dates.length} days (${withBulletin} with a bulletin), ${profiles.length} profiles (${dates[0]} to ${dates[dates.length - 1]}${fc})`);
   }
   seasonInfos.sort((a, b) => (a.id < b.id ? 1 : -1));
   const meta: TerrainMeta = {
@@ -218,6 +224,7 @@ function main() {
       "Terrain and imagery: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE)",
       "Snow model: SNOWPACK 3.7.0, WSL Institute for Snow and Avalanche Research SLF",
       "Avalanche bulletins: WSL Institute for Snow and Avalanche Research SLF",
+      "Weather forecast: MeteoSwiss ICON-CH1 and ICON-CH2 via Open-Meteo (CC BY 4.0)",
     ],
   };
   writeFileSync(join(outDir, "terrain.json"), JSON.stringify(meta, null, 2));

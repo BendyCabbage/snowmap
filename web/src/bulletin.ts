@@ -39,8 +39,11 @@ function dangerText(level: number, subdivision: string | null): string {
 }
 
 /** One-line summary for the timeline: danger levels by elevation, then the named problems. */
-export function bulletinSummaryHtml(b: BulletinSummary | null | undefined): string {
-  if (!b) return `<span class="bulletin-none">No SLF bulletin for Davos on this day.</span>`;
+export function bulletinSummaryHtml(b: BulletinSummary | null | undefined, future = false): string {
+  if (!b) {
+    const text = future ? "The SLF bulletin for this day is not out yet." : "No SLF bulletin for Davos on this day.";
+    return `<span class="bulletin-none">${text}</span>`;
+  }
   const ratings = b.ratings
     .map((r) => {
       const where = band(r.lower, r.upper);

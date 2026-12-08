@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { SECTORS, type ProfileRef, type SectorIndex, type StationInfo } from "../../shared/data-format.ts";
-import { MET, maxOver, readMet, rowAt, type MetSeries } from "./met.ts";
+import { concatMet, MET, maxOver, readMet, rowAt, type MetSeries } from "./met.ts";
 import { readPro, toSnapshot, type ProfileSnapshot } from "./pro.ts";
 import { ROOT } from "./region.ts";
 import type { ProblemContext } from "./concern.ts";
@@ -57,6 +57,8 @@ export interface SeasonData {
   seasonId: string;
   dates: string[];
   times: Date[];
+  /** Index of the first date that comes from the forecast run, or null if there is none. */
+  forecastFrom: number | null;
   profiles: ProfileRef[];
   /** [profile][date] */
   snaps: ProfileSnapshot[][];
@@ -67,8 +69,19 @@ export function seasonOutputExists(seasonId: string): boolean {
   return existsSync(join(ROOT, "model", "runs", seasonId, "output"));
 }
 
-export function loadSeasonData(seasonId: string, stations: StationInfo[]): SeasonData {
+export function forecastRunDir(seasonId: string): string {
+  return join(ROOT, "model", "runs", `${seasonId}-forecast`);
+}
+
+/**
+ * Daily snapshots for one season. With `withForecast`, days after the last measured one are
+ * added from the forecast run (pipeline/forecast.ts) when it continues this season's run;
+ * their recent-weather lookbacks span the measured and forecast series.
+ */
+export function loadSeasonData(seasonId: string, stations: StationInfo[], withForecast = false): SeasonData {
   const runOut = join(ROOT, "model", "runs", seasonId, "output");
+  const fcOut = join(forecastRunDir(seasonId), "output");
+  const useForecast = withForecast && existsSync(join(forecastRunDir(seasonId), "forecast.json"));
   const profiles: ProfileRef[] = [];
   for (const s of stations)
     for (let k = 0; k < SECTORS.length; k++) profiles.push({ id: profileId(s.code, k), station: s.code, sector: k as SectorIndex });
@@ -77,23 +90,38 @@ export function loadSeasonData(seasonId: string, stations: StationInfo[]): Seaso
   const byProfile = new Map<string, Map<string, ProfileSnapshot>>();
   const mets = new Map<string, MetSeries>();
   const dateTime = new Map<string, Date>();
-  for (const p of profiles) {
-    const base = join(runOut, `${fileId(p.station, p.sector)}_${EXPERIMENT}`);
-    const recs = readPro(`${base}.pro`);
-    const byDate = new Map<string, ProfileSnapshot>();
+  let lastMeasuredDate = "";
+  const daily = (recs: ReturnType<typeof readPro>, byDate: Map<string, ProfileSnapshot>, after: string) => {
     for (const r of recs) {
-      if (r.time.getUTCHours() === PROFILE_HOUR_UTC && r.time.getUTCMinutes() === 0) byDate.set(isoDate(r.time), toSnapshot(r));
+      const d = isoDate(r.time);
+      if (d > after && r.time.getUTCHours() === PROFILE_HOUR_UTC && r.time.getUTCMinutes() === 0) byDate.set(d, toSnapshot(r));
     }
     const last = recs[recs.length - 1];
-    if (last && !byDate.has(isoDate(last.time))) byDate.set(isoDate(last.time), toSnapshot(last));
+    if (last && isoDate(last.time) > after && !byDate.has(isoDate(last.time))) byDate.set(isoDate(last.time), toSnapshot(last));
+  };
+  for (const p of profiles) {
+    const file = `${fileId(p.station, p.sector)}_${EXPERIMENT}`;
+    const recs = readPro(join(runOut, `${file}.pro`));
+    const byDate = new Map<string, ProfileSnapshot>();
+    daily(recs, byDate, "");
+    let met = readMet(join(runOut, `${file}.met`));
+    if (useForecast && recs.length) {
+      // Measured days keep their measured snapshot (the last one may be before 06:00);
+      // forecast days are the ones after the last measured date.
+      const measuredEnd = isoDate(recs[recs.length - 1].time);
+      lastMeasuredDate = lastMeasuredDate && lastMeasuredDate < measuredEnd ? lastMeasuredDate : measuredEnd;
+      daily(readPro(join(fcOut, `${file}.pro`)), byDate, measuredEnd);
+      met = concatMet(met, readMet(join(fcOut, `${file}.met`)));
+    }
     byProfile.set(p.id, byDate);
-    mets.set(p.id, readMet(`${base}.met`));
+    mets.set(p.id, met);
     for (const [d, sn] of byDate) {
       if (!dateTime.has(d) || dateTime.get(d)!.getTime() > sn.time.getTime()) dateTime.set(d, sn.time);
     }
   }
   const dates = [...dateTime.keys()].sort().filter((d) => profiles.every((p) => byProfile.get(p.id)!.has(d)));
   const times = dates.map((d) => dateTime.get(d)!);
+  const firstForecast = useForecast ? dates.findIndex((d) => d > lastMeasuredDate) : -1;
 
   const snaps: ProfileSnapshot[][] = [];
   const ctx: ProblemContext[][] = [];
@@ -121,5 +149,5 @@ export function loadSeasonData(seasonId: string, stations: StationInfo[]): Seaso
       }),
     );
   }
-  return { seasonId, dates, times, profiles, snaps, ctx };
+  return { seasonId, dates, times, forecastFrom: firstForecast < 0 ? null : firstForecast, profiles, snaps, ctx };
 }

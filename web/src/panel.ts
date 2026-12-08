@@ -47,6 +47,7 @@ export function renderPanel(
   station: StationInfo,
   p: ProfileOut,
   bulletin: BulletinSummary | null | undefined,
+  notice: string | null = null,
 ): void {
   const cell = y * t.meta.width + x;
   const slope = t.slope[cell];
@@ -75,6 +76,7 @@ export function renderPanel(
   body.innerHTML = `
     <h2>${placeHeading(t, x, y)}</h2>
     <p class="source">Simulated from ${source}</p>
+    ${notice ? `<p class="forecast-note">${esc(notice)}</p>` : ""}
     ${terrainNote}
     <div class="concern concern-${level}">
       <span class="concern-swatch" style="background:${CONCERN_COLORS[level]}"></span>
