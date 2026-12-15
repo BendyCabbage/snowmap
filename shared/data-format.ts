@@ -36,7 +36,11 @@ export interface TerrainMeta {
   flatBelowDeg: number;
   stations: StationInfo[]; // sorted by elevation, lowest first
   seasons: SeasonInfo[]; // newest first
-  attribution: string[];
+  attribution: { text: string; url: string }[];
+  /** When the pipeline wrote this data, ISO. */
+  generated: string;
+  /** True while a season is open and the data is meant to be refreshed daily. */
+  live: boolean;
 }
 
 /**

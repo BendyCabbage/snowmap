@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { SeasonIndex } from "../../shared/data-format.ts";
 import { loadDay, loadRegions, loadSeason, loadTerrain, type Terrain } from "./data.ts";
 import { CONCERN_COLORS, LAYERS, paintLayer, primaryStation, profileLookup, type LayerId } from "./layers.ts";
-import { bulletinSummaryHtml } from "./bulletin.ts";
+import { BULLETIN_URL, bulletinSummaryHtml } from "./bulletin.ts";
 import { profileLabel, renderPanel } from "./panel.ts";
 import { TerrainView, type PickedCell } from "./terrain.ts";
 
@@ -40,6 +40,20 @@ const runFmt = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Zurich",
 });
 const zurichDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }); // YYYY-MM-DD
+
+const STALE_AFTER_H = 30; // the pipeline runs once a day
+
+/** Warn when a live season's data has not been refreshed, so old conditions are not taken as current. */
+function renderStaleness(meta: Terrain["meta"]) {
+  const box = $("stale");
+  const generated = new Date(meta.generated);
+  const ageH = (Date.now() - generated.getTime()) / 3600e3;
+  box.hidden = !(meta.live && ageH > STALE_AFTER_H);
+  if (box.hidden) return;
+  box.innerHTML =
+    `Not updated since ${dateFmt.format(generated)}. Snow conditions will have changed: read the ` +
+    `<a href="${BULLETIN_URL}" target="_blank" rel="noopener">SLF avalanche bulletin</a>.`;
+}
 
 function isForecast(season: SeasonIndex, i: number): boolean {
   return season.forecastFrom !== undefined && i >= season.forecastFrom;
@@ -246,17 +260,23 @@ async function main() {
   window.addEventListener("resize", () => renderTimeline());
 
   renderLayerControls();
+  renderStaleness(terrain.meta);
   if (terrain.meta.seasons.length) await selectSeason(terrain.meta.seasons[0].id);
   else renderTimeline();
 
   const attribution = document.createElement("details");
   attribution.className = "attribution";
   const summary = document.createElement("summary");
-  summary.textContent = "Data sources";
+  summary.textContent = "Data: SLF, swisstopo, MeteoSwiss";
   const list = document.createElement("ul");
-  for (const line of terrain.meta.attribution) {
+  for (const { text, url } of terrain.meta.attribution) {
     const li = document.createElement("li");
-    li.textContent = line;
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = text;
+    li.appendChild(a);
     list.appendChild(li);
   }
   attribution.append(summary, list);

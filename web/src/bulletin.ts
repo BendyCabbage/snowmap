@@ -18,6 +18,13 @@ const PROBLEM_NAMES: Record<string, string> = {
 const ASPECT_ORDER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 const fmtInt = new Intl.NumberFormat("en-GB");
+const publishedFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Zurich",
+});
 
 function band(lower: number | null, upper: number | null): string {
   if (lower !== null && upper !== null) return `${fmtInt.format(lower)}–${fmtInt.format(upper)} m`;
@@ -58,7 +65,8 @@ export function bulletinSummaryHtml(b: BulletinSummary | null | undefined, futur
       return `<span class="bulletin-problem">${PROBLEM_NAMES[p.type]}: ${parts.join(", ")}</span>`;
     })
     .join("");
-  return `<a class="bulletin-source" href="${BULLETIN_URL}" target="_blank" rel="noopener">SLF bulletin</a>${ratings}${problems}`;
+  const published = `published ${publishedFmt.format(new Date(b.published))}`;
+  return `<a class="bulletin-source" href="${BULLETIN_URL}" target="_blank" rel="noopener">SLF bulletin</a>${ratings}${problems}<span class="bulletin-published">${published[0].toUpperCase()}${published.slice(1)}</span>`;
 }
 
 /** What the bulletin says for one elevation and aspect, for the profile panel. */

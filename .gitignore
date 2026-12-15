@@ -7,3 +7,4 @@ model/input/
 model/runs/
 model/terrain/
 web/public/data/
+.vercel

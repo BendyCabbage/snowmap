@@ -7,13 +7,13 @@
 // Source: WSL Institute for Snow and Avalanche Research SLF, avalanche bulletin (CAAML v6 via
 // https://aws.slf.ch/api/bulletin-list/caaml). SLF data service terms of use apply.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRegion, ROOT, seasonRange } from "./lib/region.ts";
 import type { BulletinSummary } from "../shared/data-format.ts";
 
 const LIST = "https://aws.slf.ch/api/bulletin-list/caaml/en/json";
-const PAGE = 50;
+const PAGE = 5; // each entry is a whole Swiss bulletin, about 2 MB; keep requests small
 
 interface CaamlBulletin {
   publicationTime: string;
@@ -69,6 +69,23 @@ function summarise(b: CaamlBulletin, regionIds: string[]): BulletinSummary {
   };
 }
 
+/** GET with a few retries: the SLF API occasionally answers 502/503 for a moment. */
+async function fetchJson<T>(url: string): Promise<T> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 5000 * attempt));
+    try {
+      const res = await fetch(url);
+      if (res.ok) return (await res.json()) as T;
+      last = new Error(`${url}: HTTP ${res.status}`);
+      if (res.status < 500) break; // a client error will not fix itself
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last;
+}
+
 async function main() {
   const region = loadRegion();
   const seasonId = process.argv[2] ?? Object.keys(region.seasons)[0];
@@ -85,12 +102,24 @@ async function main() {
     return;
   }
 
+  // For an open season, only fetch what was published since the last run.
+  const cached: BulletinSummary[] = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : [];
+  const newestCached = cached.reduce((t, b) => Math.max(t, new Date(b.published).getTime()), -Infinity);
   const found: BulletinSummary[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const url = `${LIST}?limit=${PAGE}&offset=${offset}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    const page: { bulletins: CaamlBulletin[] }[] = await res.json();
+    let page: { bulletins: CaamlBulletin[] }[];
+    try {
+      page = await fetchJson(url);
+    } catch (err) {
+      // Keep the bulletins from the last successful fetch rather than stopping the daily update;
+      // the viewer then shows "not out yet" for the newest days.
+      if (existsSync(out)) {
+        console.warn(`Could not fetch bulletins (${(err as Error).message}); keeping ${out}`);
+        return;
+      }
+      throw err;
+    }
     if (page.length === 0) break;
     let oldest = Infinity;
     for (const collection of page) {
@@ -102,8 +131,13 @@ async function main() {
       }
     }
     console.log(`  offset ${offset}: back to ${new Date(oldest).toISOString().slice(0, 10)}, ${found.length} bulletins kept`);
-    if (oldest < start.getTime()) break;
+    if (oldest < start.getTime() || oldest <= newestCached) break;
   }
+  // Merge with the cache; a bulletin is identified by its publication and validity times.
+  const key = (b: BulletinSummary) => `${b.published}|${b.validFrom}`;
+  const merged = new Map(cached.map((b) => [key(b), b]));
+  for (const b of found) merged.set(key(b), b);
+  found.splice(0, found.length, ...merged.values());
   found.sort((a, b) => a.published.localeCompare(b.published));
   writeFileSync(out, JSON.stringify(found));
   console.log(`${seasonId}: ${found.length} bulletins for ${regionIds.join(", ")} -> ${out}`);

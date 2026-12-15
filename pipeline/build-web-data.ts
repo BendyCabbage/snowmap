@@ -219,13 +219,25 @@ function main() {
     flatBelowDeg: FLAT_BELOW_DEG,
     stations,
     seasons: seasonInfos,
+    // SLF data is CC BY 4.0 and asks for a visible source reference linking to www.slf.ch.
     attribution: [
-      "Weather station data: WSL Institute for Snow and Avalanche Research SLF, IMIS network (doi:10.16904/envidat.406)",
-      "Terrain and imagery: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE)",
-      "Snow model: SNOWPACK 3.7.0, WSL Institute for Snow and Avalanche Research SLF",
-      "Avalanche bulletins: WSL Institute for Snow and Avalanche Research SLF",
-      "Weather forecast: MeteoSwiss ICON-CH1 and ICON-CH2 via Open-Meteo (CC BY 4.0)",
+      {
+        text: "Weather station data: WSL Institute for Snow and Avalanche Research SLF, IMIS network (CC BY 4.0)",
+        url: "https://www.slf.ch",
+      },
+      {
+        text: "Avalanche bulletins: WSL Institute for Snow and Avalanche Research SLF (CC BY 4.0), summarised",
+        url: "https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/",
+      },
+      { text: "Snow model: SNOWPACK 3.7.0, WSL Institute for Snow and Avalanche Research SLF", url: "https://snowpack.slf.ch" },
+      {
+        text: "Terrain and imagery: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE)",
+        url: "https://www.swisstopo.admin.ch",
+      },
+      { text: "Weather forecast: MeteoSwiss ICON-CH1 and ICON-CH2 via Open-Meteo (CC BY 4.0)", url: "https://open-meteo.com" },
     ],
+    generated: new Date().toISOString(),
+    live: Object.values(region.seasons).some((s) => s.end === null),
   };
   writeFileSync(join(outDir, "terrain.json"), JSON.stringify(meta, null, 2));
   writeFileSync(join(ROOT, "web", "public", "data", "regions.json"), JSON.stringify([{ id: region.id, name: region.name }]));

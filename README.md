@@ -59,6 +59,23 @@ npm run dev                       # open the viewer
 `npm run pipeline` does the first six for the default (current) season. Seasons and the region
 are set in `config/region.json`. `npm run build` type-checks everything and builds the viewer.
 
+## Deploying
+
+The site is static: the built viewer plus the generated data, about 25 MB. It is hosted on
+Vercel, but the data is not in git and SNOWPACK runs on this Mac, so Vercel does not build it
+from the repository (`git.deploymentEnabled` is off in `vercel.json`). Instead the site is built
+locally and uploaded:
+
+```sh
+npm run deploy    # vercel build + vercel deploy --prebuilt --prod (needs `vercel login` once)
+npm run update    # npm run pipeline, then deploy
+```
+
+`scripts/install-daily-update.sh` installs a launchd job that runs `npm run update` every
+evening at 18:30, after SLF's 17:00 bulletin (`--remove` uninstalls it). If the data is more than
+30 hours old during an open season, the viewer shows a warning instead of passing old
+conditions off as current. The site asks search engines not to index it.
+
 ## Known limitations
 
 - Five stations represent the whole area. Every N-facing slope at a similar elevation gets the

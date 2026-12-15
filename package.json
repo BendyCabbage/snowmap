@@ -13,7 +13,9 @@
     "dev": "vite web",
     "build": "tsc --noEmit -p . && vite build web",
     "preview": "vite preview web",
-    "validate": "node --disable-warning=ExperimentalWarning pipeline/validate.ts"
+    "validate": "node --disable-warning=ExperimentalWarning pipeline/validate.ts",
+    "deploy": "vercel build --prod && vercel deploy --prebuilt --prod",
+    "update": "npm run pipeline && npm run deploy"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",

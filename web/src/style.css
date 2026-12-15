@@ -295,6 +295,7 @@ body:has(.panel:not([hidden])) .attribution {
 }
 
 .bulletin-problem,
+.bulletin-published,
 .bulletin-none {
   color: var(--graphite);
 }
@@ -319,6 +320,23 @@ body:has(.panel:not([hidden])) .attribution {
 .danger-3 { background: #ff9900; }
 .danger-4 { background: #ff0000; color: #fff; }
 .danger-5 { background: #a80000; color: #fff; }
+
+.stale {
+  margin: 6px 0 2px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--orange);
+  background: rgba(228, 87, 15, 0.1);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.stale[hidden] {
+  display: none;
+}
+
+.stale a {
+  color: inherit;
+}
 
 /* Footer text */
 .disclaimer,
@@ -370,6 +388,10 @@ body:has(.panel:not([hidden])) .attribution {
   background: var(--card);
   box-shadow: var(--shadow);
   color: var(--ink);
+}
+
+.attribution a {
+  color: inherit;
 }
 
 .attribution li + li {

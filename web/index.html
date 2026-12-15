@@ -6,6 +6,8 @@
     <!-- The map colours carry meaning (slope classes, concern levels); keep dark-mode extensions from recolouring them. -->
     <meta name="color-scheme" content="light" />
     <meta name="darkreader-lock" />
+    <!-- Hobby model output: keep it out of search results until it has a track record. -->
+    <meta name="robots" content="noindex, nofollow" />
     <title>Snowmap</title>
   </head>
   <body>
@@ -35,6 +37,7 @@
       <canvas id="concern-strip" height="14" aria-hidden="true"></canvas>
       <input type="range" id="date" min="0" max="0" value="0" aria-label="Date" />
       <p class="bulletin" id="bulletin"></p>
+      <p class="stale" id="stale" role="alert" hidden></p>
     </section>
 
     <aside class="panel" id="panel" hidden aria-live="polite">
