@@ -1,7 +1,7 @@
 import { SECTORS, type BulletinSummary, type ProfileOut, type StationInfo } from "../../shared/data-format.ts";
 import { bulletinAtHtml } from "./bulletin.ts";
 import type { Terrain } from "./data.ts";
-import { CONCERN_COLORS, CONCERN_NAMES } from "./layers.ts";
+import { CONCERN_NAMES, concernColor, formatScore, INSTABILITY_STOPS } from "./layers.ts";
 import { grainsPresent, renderProfileChart } from "./profile-chart.ts";
 
 const ASPECTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -64,11 +64,12 @@ export function renderPanel(
 
   const weak = p.weakLayer
     ? `<div class="weak-callout">
-        <h3>Weakest layer</h3>
+        <h3>Least stable layer</h3>
         <p>${esc(p.weakLayer.grain[0].toUpperCase() + p.weakLayer.grain.slice(1))}, ${p.weakLayer.depth.toFixed(0)} cm below the surface${p.weakLayer.persistent ? ". This grain type can stay weak for weeks." : "."}</p>
         <dl>
+          <div><dt>Instability (SLF model)</dt><dd>${p.weakLayer.pUnstable.toFixed(2)}<span>0 to 1; 0.77 and up counts as unstable</span></dd></div>
           <div><dt>Skier stability (Sk38)</dt><dd>${p.weakLayer.sk38.toFixed(2)}<span>under 1 is weak</span></dd></div>
-          ${p.weakLayer.ccl !== null ? `<div><dt>Critical cut length</dt><dd>${p.weakLayer.ccl.toFixed(2)} m<span>under 0.4 m, cracks spread easily</span></dd></div>` : ""}
+          ${p.weakLayer.ccl !== null ? `<div><dt>Critical cut length</dt><dd>${p.weakLayer.ccl < 0.01 ? "under 0.01" : p.weakLayer.ccl.toFixed(2)} m<span>under 0.4 m, cracks spread easily</span></dd></div>` : ""}
         </dl>
       </div>`
     : "";
@@ -79,9 +80,9 @@ export function renderPanel(
     ${notice ? `<p class="forecast-note">${esc(notice)}</p>` : ""}
     ${terrainNote}
     <div class="concern concern-${level}">
-      <span class="concern-swatch" style="background:${CONCERN_COLORS[level]}"></span>
+      <span class="concern-swatch" style="background:${concernColor(p.score)}"></span>
       <div>
-        <p class="concern-level">Model concern: ${CONCERN_NAMES[level]}</p>
+        <p class="concern-level">Model concern: ${CONCERN_NAMES[level]}${level > 0 ? `<span class="concern-score" title="Concern score on a 1 to 3 scale: under 1.5 low, 1.5 to 2.5 moderate, above high">${formatScore(p.score)} / 3</span>` : ""}</p>
         ${p.problems.length ? `<p class="problems">${p.problems.map((x) => `<span>${esc(x)}</span>`).join("")}</p>` : ""}
       </div>
     </div>
@@ -102,6 +103,12 @@ export function renderPanel(
   for (const g of grainsPresent(p)) {
     const li = document.createElement("li");
     li.innerHTML = `<span style="background:${g.color}"></span>${esc(g.name)} <abbr>${g.code}</abbr>`;
+    legend.appendChild(li);
+  }
+  if (p.layers.p.some((v) => v !== null)) {
+    const li = document.createElement("li");
+    const stops = INSTABILITY_STOPS.map(([v, c]) => `${c} ${v * 100}%`).join(", ");
+    li.innerHTML = `<span style="background:linear-gradient(to right, ${stops})"></span>Left strip: layer instability, SLF model (0 to 1)`;
     legend.appendChild(li);
   }
 }

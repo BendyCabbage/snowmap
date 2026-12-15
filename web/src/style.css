@@ -195,9 +195,20 @@ input {
 }
 
 .scale-bar {
+  position: relative;
   height: 10px;
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+/* Boundaries between named bands, e.g. low | moderate | high */
+.scale-bar i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
 }
 
 .scale-ticks {
@@ -510,6 +521,13 @@ body:has(.panel:not([hidden])) .attribution {
   margin: 0;
   font-size: 19px;
   font-weight: 600;
+}
+
+.concern-score {
+  margin-left: 6px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--graphite);
 }
 
 .problems {

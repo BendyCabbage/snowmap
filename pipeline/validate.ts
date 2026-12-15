@@ -4,7 +4,9 @@
 // 2000 m) is compared with the bulletin's danger level at that station's elevation. The bulletin
 // level applies in its "core zone": the aspects and elevations it names for an avalanche problem.
 // Elsewhere it is counted one level lower, the usual reading of the Swiss bulletin. Model concern
-// low / moderate / high is compared with bulletin low / moderate / considerable or higher.
+// low / moderate / high is compared with bulletin low / moderate / considerable or higher, and
+// the continuous score's rank correlation with the bulletin says whether its decimals carry
+// information beyond the level.
 //
 // This checks whether the model's summary tracks the forecasters' assessment. It does not make
 // the model a forecast.
@@ -96,6 +98,43 @@ function score(sd: SeasonData, cases: Case[], th: Thresholds): Score {
   return { n, exact: exact / n, kappa: exp > 0 ? 1 - obs / exp : 0, bias: bias / n, confusion: conf };
 }
 
+/** Spearman rank correlation, with tied values given their average rank. */
+function spearman(a: number[], b: number[]): number {
+  const rank = (v: number[]) => {
+    const idx = v.map((_, i) => i).sort((i, j) => v[i] - v[j]);
+    const r = new Array<number>(v.length);
+    for (let s = 0; s < idx.length; ) {
+      let e = s;
+      while (e + 1 < idx.length && v[idx[e + 1]] === v[idx[s]]) e++;
+      for (let k = s; k <= e; k++) r[idx[k]] = (s + e) / 2 + 1;
+      s = e + 1;
+    }
+    return r;
+  };
+  const ra = rank(a);
+  const rb = rank(b);
+  const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
+  const ma = mean(ra);
+  const mb = mean(rb);
+  let sab = 0, saa = 0, sbb = 0;
+  for (let i = 0; i < ra.length; i++) {
+    sab += (ra[i] - ma) * (rb[i] - mb);
+    saa += (ra[i] - ma) ** 2;
+    sbb += (rb[i] - mb) ** 2;
+  }
+  return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 0;
+}
+
+/** Rank correlation with the bulletin target, of the continuous score and of the level alone. */
+function correlation(sd: SeasonData, cases: Case[], th: Thresholds) {
+  const cs = cases.map((c) => assessConcern(sd.snaps[c.pi][c.di], sd.ctx[c.pi][c.di], th));
+  const target = cases.map((c) => c.target);
+  return {
+    score: spearman(cs.map((c) => Math.max(1, c.score)), target),
+    level: spearman(cs.map((c) => Math.max(1, c.level)), target),
+  };
+}
+
 function problemTable(sd: SeasonData, cases: Case[], th: Thresholds) {
   const rows: Record<string, { hit: number; miss: number; fa: number; cn: number }> = {};
   for (const t of Object.values(PROBLEM_MAP)) rows[t] = { hit: 0, miss: 0, fa: 0, cn: 0 };
@@ -114,19 +153,20 @@ function problemTable(sd: SeasonData, cases: Case[], th: Thresholds) {
 }
 
 function* grid(): Generator<Thresholds> {
-  for (const fairClassLevel of [1, 2] as const)
-    for (const poorClassLevel of [2, 3] as const)
-      for (const pwlCcl of [0.2, 0.3, 0.4])
-        for (const newSnowModerate of [20, 30, 40])
-          for (const newSnowHigh of [40, 50, 70])
-            for (const driftModerate of [0.25, 1, 3])
-              for (const wetLwc of [3, 6]) {
-                if (newSnowHigh <= newSnowModerate) continue;
-                yield { ...THRESHOLDS, fairClassLevel, poorClassLevel, pwlCcl, newSnowModerate, newSnowHigh, driftModerate, wetLwc };
-              }
+  for (const rfModerate of [0.4, 0.5, 0.6])
+    for (const rfHigh of [0.7, 0.77, 0.85])
+      for (const newSnowModerate of [20, 30, 40])
+        for (const newSnowHigh of [40, 50, 70])
+          for (const driftModerate of [0.25, 1, 3])
+            for (const wetLwc of [3, 6]) {
+              if (newSnowHigh <= newSnowModerate) continue;
+              yield { ...THRESHOLDS, rfModerate, rfHigh, newSnowModerate, newSnowHigh, driftModerate, wetLwc };
+            }
 }
 
 const pct = (v: number) => `${(v * 100).toFixed(0)}%`;
+const corrMd = (c: { score: number; level: number }) =>
+  `- Rank correlation with SLF (Spearman): score ${c.score.toFixed(2)}, level alone ${c.level.toFixed(2)}`;
 const LEVEL_NAMES = ["low", "moderate", "high"];
 
 function confusionMd(s: Score): string {
@@ -168,6 +208,7 @@ function main() {
   if (tuneCases.length === 0) throw new Error(`No bulletins for ${tuneSeason}; run "npm run fetch:bulletins -- ${tuneSeason}"`);
 
   const current = score(tune, tuneCases, THRESHOLDS);
+  const currentCorr = correlation(tune, tuneCases, THRESHOLDS);
   let best = { th: THRESHOLDS, s: current };
   let tried = 0;
   for (const th of grid()) {
@@ -193,6 +234,10 @@ Model low / moderate / high is compared with bulletin low / moderate / considera
 "Weighted agreement" is quadratic weighted kappa: 0 is no better than chance, 1 is perfect, and
 being two classes out counts four times as much as one.
 
+"Rank correlation" compares the continuous concern score (1.0–3.0) with the same bulletin
+classes. If the score's correlation is higher than the level's alone, its decimals put slopes in
+a more bulletin-like order within each level, rather than adding noise.
+
 ## ${tuneSeason}: current thresholds
 
 ${days} days, ${current.n} slope comparisons.
@@ -200,6 +245,7 @@ ${days} days, ${current.n} slope comparisons.
 - Exact agreement: ${pct(current.exact)}
 - Weighted agreement (kappa): ${current.kappa.toFixed(2)}
 - Average model minus SLF: ${current.bias >= 0 ? "+" : ""}${current.bias.toFixed(2)} classes
+${corrMd(currentCorr)}
 
 ${confusionMd(current)}
 
@@ -214,6 +260,7 @@ Change: ${diff(best.th)}
 - Exact agreement: ${pct(best.s.exact)}
 - Weighted agreement (kappa): ${best.s.kappa.toFixed(2)}
 - Average model minus SLF: ${best.s.bias >= 0 ? "+" : ""}${best.s.bias.toFixed(2)} classes
+${corrMd(correlation(tune, tuneCases, best.th))}
 
 ${confusionMd(best.s)}
 
@@ -225,10 +272,15 @@ ${
 
 ${new Set(checkCases.map((c) => c.di)).size} days, ${checkCases.length} slope comparisons.
 
-| Thresholds | Exact agreement | Weighted agreement | Model minus SLF |
-|---|---:|---:|---:|
-| Current | ${pct(score(check, checkCases, THRESHOLDS).exact)} | ${score(check, checkCases, THRESHOLDS).kappa.toFixed(2)} | ${score(check, checkCases, THRESHOLDS).bias.toFixed(2)} |
-| Best on ${tuneSeason} | ${pct(score(check, checkCases, best.th).exact)} | ${score(check, checkCases, best.th).kappa.toFixed(2)} | ${score(check, checkCases, best.th).bias.toFixed(2)} |
+| Thresholds | Exact agreement | Weighted agreement | Model minus SLF | Rank correlation, score | Rank correlation, level |
+|---|---:|---:|---:|---:|---:|
+${[["Current", THRESHOLDS] as const, [`Best on ${tuneSeason}`, best.th] as const]
+  .map(([name, th]) => {
+    const s = score(check, checkCases, th);
+    const c = correlation(check, checkCases, th);
+    return `| ${name} | ${pct(s.exact)} | ${s.kappa.toFixed(2)} | ${s.bias.toFixed(2)} | ${c.score.toFixed(2)} | ${c.level.toFixed(2)} |`;
+  })
+  .join("\n")}
 `
     : ""
 }
@@ -237,6 +289,9 @@ ${new Set(checkCases.map((c) => c.di)).size} days, ${checkCases.length} slope co
 - One season of tuning, at one region. The check season is short so far.
 - The bulletin covers the whole Davos region; the model represents five stations.
 - Agreement with the bulletin is a sanity check, not proof the model is right on any one slope.
+- Layer stability comes from SLF's random forest instability model (Mayer et al., 2022), which
+  was trained on observed snow profiles from the Swiss Alps and SNOWPACK simulations at IMIS
+  stations, and is applied here to our own runs unchanged.
 - Wind slab detection is weak. Station winds are channelled by the terrain around each station,
   so the transport direction, and with it which slopes are loaded, is only a rough guess.
 `;

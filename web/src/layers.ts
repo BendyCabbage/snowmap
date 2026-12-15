@@ -15,13 +15,40 @@ export interface LayerDef {
   name: string;
   legendTitle: string;
   legend: LegendItem[];
-  /** Continuous colour scale: drawn as a bar with the stops evenly spaced, as the ramp interpolates. */
-  scale?: { stops: [number, string][]; unit: string };
+  /**
+   * Continuous colour scale: drawn as a bar with the stops evenly spaced, as the ramp interpolates.
+   * With `bands`, named ranges are labelled under the bar instead of the stop values, and their
+   * boundaries are marked on it (this needs evenly spaced stop values).
+   */
+  scale?: { stops: [number, string][]; unit: string; bands?: { from: number; to: number; label: string }[] };
   note?: string;
 }
 
-export const CONCERN_COLORS = ["#c9d1d6", "#9db89b", "#f0b23e", "#e4570f"];
+export const NO_DATA_COLOR = "#c9d1d6";
 export const CONCERN_NAMES = ["no data", "low", "moderate", "high"];
+
+// Concern score 1.0..3.0. The class colours sit inside their bands (low below 1.5, moderate to
+// 2.5, high above), and the ramp darkens towards 3 so the decimals show within a class.
+const CONCERN_STOPS: [number, string][] = [
+  [1, "#b5cdb2"],
+  [1.5, "#e6cf6b"],
+  [2, "#f0b23e"],
+  [2.5, "#e4570f"],
+  [3, "#8f1d1d"],
+];
+const CONCERN_BANDS = [
+  { from: 1, to: 1.5, label: "low" },
+  { from: 1.5, to: 2.5, label: "moderate" },
+  { from: 2.5, to: 3, label: "high" },
+];
+
+// SLF instability model, P_unstable 0..1, for the profile chart. 0.77 is its authors' threshold.
+export const INSTABILITY_STOPS: [number, string][] = [
+  [0, "#eef2f3"],
+  [0.5, "#f0b23e"],
+  [0.77, "#e4570f"],
+  [1, "#8f1d1d"],
+];
 
 // Continuous scales. Each runs through several hues so neighbouring values stay tellable apart,
 // and gets darker as values grow. Colours are interpolated linearly between stops.
@@ -81,7 +108,8 @@ export const LAYERS: LayerDef[] = [
     id: "concern",
     name: "Model concern",
     legendTitle: "Model concern on slopes over 30°",
-    legend: [1, 2, 3].map((k) => ({ color: CONCERN_COLORS[k], label: CONCERN_NAMES[k] })),
+    legend: [],
+    scale: { stops: CONCERN_STOPS, unit: "", bands: CONCERN_BANDS },
     note: "Faded on 25–30° slopes. Not the avalanche danger level.",
   },
 ];
@@ -109,7 +137,25 @@ function ramp(stops: [number, string][]): (v: number) => [number, number, number
 const depthRamp = ramp(DEPTH_STOPS);
 const newSnowRamp = ramp(NEW_SNOW_STOPS);
 const slopeRamp = ramp(SLOPE_STOPS);
-const concernRgb = CONCERN_COLORS.map(hexToRgb);
+const concernRamp = ramp(CONCERN_STOPS);
+const instabilityRamp = ramp(INSTABILITY_STOPS);
+
+const css = ([r, g, b]: [number, number, number]) => `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+
+/** CSS colour for a concern score; grey for no data (score 0). */
+export function concernColor(score: number): string {
+  return score >= 1 ? css(concernRamp(score)) : NO_DATA_COLOR;
+}
+
+/** CSS colour for a layer's P_unstable. */
+export function instabilityColor(p: number): string {
+  return css(instabilityRamp(p));
+}
+
+/** A concern score for display, cut (not rounded) to one decimal so it never shows the next level's value. */
+export function formatScore(score: number): string {
+  return (Math.floor(score * 10 + 1e-6) / 10).toFixed(1);
+}
 
 /** profiles[stationIndex][sector] -> index into SeasonIndex.profiles */
 export function profileLookup(terrain: Terrain, season: SeasonIndex): number[][] {
@@ -169,8 +215,8 @@ export function paintLayer(
           if (v >= 1) { rgb = newSnowRamp(v); a = 215; }
         } else if (layer === "concern") {
           if (slope >= 25) {
-            const level = season.concern[lookup[primaryStation(t, cell)][sec]][dateIdx];
-            if (level > 0) { rgb = concernRgb[level]; a = slope >= 30 ? 215 : 90; }
+            const score = season.score[lookup[primaryStation(t, cell)][sec]][dateIdx];
+            if (score >= 1) { rgb = concernRamp(score); a = slope >= 30 ? 215 : 90; }
           }
         }
       }

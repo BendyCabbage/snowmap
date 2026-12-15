@@ -50,6 +50,9 @@ export interface Layer {
   ssi: number; // structural stability index
   ccl: number | null; // critical cut length, m
   age: number; // days
+  sp: number; // sphericity, 0..1 (NaN if missing)
+  vdr: number; // viscous deformation rate, 1e-6 s-1 (NaN if missing)
+  shear: number; // shear strength, kPa (NaN if missing)
 }
 
 export interface ProfileSnapshot {
@@ -59,6 +62,8 @@ export interface ProfileSnapshot {
   stabilityClass: number; // 1 poor, 3 fair, 5 good, -1 not classified
   weakest: { zSk38: number; sk38: number; zSn38: number; sn38: number } | null;
   surfaceHoarMm: number | null;
+  /** SLF instability model per layer (lib/instability.ts), filled in by loadSeasonData. */
+  pUnstable: number[];
 }
 
 export function toSnapshot(rec: ProRecord): ProfileSnapshot {
@@ -66,7 +71,7 @@ export function toSnapshot(rec: ProRecord): ProfileSnapshot {
   const heights = v("0501");
   const n = heights.length;
   if (n === 0 || (n === 1 && heights[0] === 0)) {
-    return { time: rec.time, hs: 0, layers: [], stabilityClass: -1, weakest: null, surfaceHoarMm: null };
+    return { time: rec.time, hs: 0, layers: [], stabilityClass: -1, weakest: null, surfaceHoarMm: null, pUnstable: [] };
   }
   const rho = v("0502");
   const T = v("0503");
@@ -78,6 +83,11 @@ export function toSnapshot(rec: ProRecord): ProfileSnapshot {
   const hh = v("0534");
   const ssi = v("0604");
   const ccl = v("0606");
+  const sp = v("0509");
+  const vdr = v("0523");
+  const shear = v("0601");
+  // SNOWPACK writes -999 for values it could not compute.
+  const val = (a: number[], i: number) => (a[i] === undefined || a[i] === -999 ? NaN : a[i]);
   const layers: Layer[] = [];
   for (let i = 0; i < n; i++) {
     const bottom = i === 0 ? 0 : heights[i - 1];
@@ -95,6 +105,9 @@ export function toSnapshot(rec: ProRecord): ProfileSnapshot {
       ssi: ssi[i] ?? 6,
       ccl: c === undefined || c < 0 ? null : c,
       age: age[i] ?? 0,
+      sp: val(sp, i),
+      vdr: val(vdr, i),
+      shear: val(shear, i),
     });
   }
   const s = v("0530"); // profile type, stability class, z_Sdef, Sdef, z_Sn38, Sn38, z_Sk38, Sk38
@@ -110,6 +123,7 @@ export function toSnapshot(rec: ProRecord): ProfileSnapshot {
         ? { zSn38: s[4], sn38: s[5], zSk38: s[6], sk38: s[7] }
         : null,
     surfaceHoarMm: sh.length >= 2 && sh[0] === 660 && sh[1] > 0 ? sh[1] : null,
+    pUnstable: [],
   };
 }
 
