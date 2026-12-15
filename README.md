@@ -61,20 +61,28 @@ are set in `config/region.json`. `npm run build` type-checks everything and buil
 
 ## Deploying
 
-The site is static: the built viewer plus the generated data, about 25 MB. It is hosted on
-Vercel, but the data is not in git and SNOWPACK runs on this Mac, so Vercel does not build it
-from the repository (`git.deploymentEnabled` is off in `vercel.json`). Instead the site is built
-locally and uploaded:
+The site is static: the built viewer plus the generated data, about 25 MB, hosted on Vercel.
+Vercel does not build it from git, because the data is produced by SNOWPACK and is not committed
+(`git.deploymentEnabled` is off in `vercel.json`). GitHub Actions does it instead.
 
-```sh
-npm run deploy    # vercel build + vercel deploy --prebuilt --prod (needs `vercel login` once)
-npm run update    # npm run pipeline, then deploy
-```
+`.github/workflows/deploy.yml` runs on every push to `main`, at 07:30 and 16:30 UTC every day
+(after SLF's station data and bulletins come out), and on demand from the Actions tab. It:
 
-`scripts/install-daily-update.sh` installs a launchd job that runs `npm run update` every
-evening at 18:30, after SLF's 17:00 bulletin (`--remove` uninstalls it). If the data is more than
-30 hours old during an open season, the viewer shows a warning instead of passing old
-conditions off as current. The site asks search engines not to index it.
+1. builds SNOWPACK 3.7.0 and MeteoIO 2.11.0 from SLF's source (`scripts/build-snowpack.sh`; cached
+   after the first run),
+2. restores the downloaded station files, bulletins and terrain from the Actions cache, so only
+   new data is fetched (station files are extended with HTTP range requests),
+3. runs every season through `scripts/ci-pipeline.sh`; if the forecast fails it deploys without
+   forecast days,
+4. deploys to Vercel production with `vercel build` and `vercel deploy --prebuilt --prod`.
+
+It needs a `VERCEL_TOKEN` secret and `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` variables in the
+repository's Actions settings. Pull requests get a type-check and build (`ci.yml`).
+
+To deploy from this Mac instead: `npm run deploy`, or `npm run update` to refresh the data first.
+
+If the data is more than 30 hours old during an open season, the viewer shows a warning instead of
+passing old conditions off as current. The site asks search engines not to index it.
 
 ## Known limitations
 

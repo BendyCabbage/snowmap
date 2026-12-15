@@ -1,0 +1,90 @@
+# Refresh the snow data and deploy the site to Vercel production: on every push to main, twice a
+# day on a schedule, and on demand. Needs the VERCEL_TOKEN secret and the VERCEL_ORG_ID and
+# VERCEL_PROJECT_ID variables (Settings -> Secrets and variables -> Actions).
+name: Update and deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # UTC. 07:30: after SLF regenerates the station files (about 04:30) and its 08:00 CET bulletin
+    # update. 16:30: after the 17:00 CET evening bulletin. GitHub may start these a little late.
+    - cron: "30 7 * * *"
+    - cron: "30 16 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SNOWPACK_PREFIX: ${{ github.workspace }}/.snowpack
+      SNOWPACK_BIN: ${{ github.workspace }}/.snowpack/bin/snowpack
+      LD_LIBRARY_PATH: ${{ github.workspace }}/.snowpack/lib
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Restore SNOWPACK build
+        id: snowpack
+        uses: actions/cache@v4
+        with:
+          path: .snowpack
+          key: snowpack-${{ runner.os }}-${{ hashFiles('scripts/build-snowpack.sh') }}
+
+      - name: Build SNOWPACK 3.7.0
+        if: steps.snowpack.outputs.cache-hit != 'true'
+        run: scripts/build-snowpack.sh "$SNOWPACK_PREFIX"
+
+      # Station files, bulletins and terrain tiles from earlier runs, so only new data is fetched.
+      - name: Restore downloaded data
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            model/raw
+            model/terrain
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+
+      - run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit -p .
+
+      - name: Run pipeline
+        run: scripts/ci-pipeline.sh
+
+      - name: Save downloaded data
+        if: always() && hashFiles('model/raw/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            model/raw
+            model/terrain
+          key: data-${{ github.run_id }}
+
+      - name: Skip deploy without a Vercel token
+        if: env.VERCEL_TOKEN == ''
+        run: echo "::warning::VERCEL_TOKEN secret is not set; built the data but did not deploy"
+
+      - name: Deploy to Vercel production
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          npm install --global vercel@65
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"

@@ -6,7 +6,7 @@
 // Data: WSL Institute for Snow and Avalanche Research SLF (https://www.slf.ch),
 // IMIS measuring network, https://doi.org/10.16904/envidat.406
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRegion, ROOT, seasonRange } from "./lib/region.ts";
 
@@ -28,12 +28,38 @@ interface StationMeta {
   elevation: number;
 }
 
+// The station files hold the whole record since the 1990s (about 50 MB each) and SLF regenerates
+// them once a day by appending. With a cached copy, fetch only the new bytes: request from a little
+// before the end of the cached file and check that the overlap still matches, else download it all.
+const OVERLAP_BYTES = 64 * 1024;
+
 async function download(url: string, dest: string): Promise<void> {
   if (existsSync(dest) && Date.now() - statSync(dest).mtimeMs < MAX_CACHE_AGE_MS) return;
+  if (existsSync(dest) && (await appendNew(url, dest))) return;
   console.log(`  downloading ${url}`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+}
+
+/** Append what was added to `url` since `dest` was saved. False if a full download is needed. */
+async function appendNew(url: string, dest: string): Promise<boolean> {
+  const size = statSync(dest).size;
+  const from = Math.max(0, size - OVERLAP_BYTES);
+  const res = await fetch(url, { headers: { Range: `bytes=${from}-` } });
+  if (res.status !== 206) {
+    await res.body?.cancel();
+    return false;
+  }
+  const body = Buffer.from(await res.arrayBuffer());
+  const cachedTail = readFileSync(dest).subarray(from);
+  if (body.length < cachedTail.length || !body.subarray(0, cachedTail.length).equals(cachedTail)) return false;
+  const added = body.subarray(cachedTail.length);
+  if (added.length) appendFileSync(dest, added);
+  const now = new Date();
+  utimesSync(dest, now, now);
+  console.log(`  ${url}: ${(added.length / 1024).toFixed(0)} KB new`);
+  return true;
 }
 
 // IMIS column -> [SMET field, converter]
