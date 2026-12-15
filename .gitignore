@@ -8,3 +8,4 @@ model/runs/
 model/terrain/
 web/public/data/
 .vercel
+.env*

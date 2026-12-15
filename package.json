@@ -14,7 +14,7 @@
     "build": "tsc --noEmit -p . && vite build web",
     "preview": "vite preview web",
     "validate": "node --disable-warning=ExperimentalWarning pipeline/validate.ts",
-    "deploy": "vercel build --prod && vercel deploy --prebuilt --prod",
+    "deploy": "vercel pull --yes --environment production && vercel build --prod && vercel deploy --prebuilt --prod",
     "update": "npm run pipeline && npm run deploy"
   },
   "dependencies": {
