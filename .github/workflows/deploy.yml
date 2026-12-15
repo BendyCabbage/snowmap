@@ -32,16 +32,16 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
       - name: Restore SNOWPACK build
         id: snowpack
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .snowpack
           key: snowpack-${{ runner.os }}-${{ hashFiles('scripts/build-snowpack.sh') }}
@@ -52,7 +52,7 @@ jobs:
 
       # Station files, bulletins and terrain tiles from earlier runs, so only new data is fetched.
       - name: Restore downloaded data
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             model/raw
@@ -70,7 +70,7 @@ jobs:
 
       - name: Save downloaded data
         if: always() && hashFiles('model/raw/**') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             model/raw
