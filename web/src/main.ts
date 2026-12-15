@@ -92,8 +92,27 @@ function renderLayerControls() {
   }
   const def = LAYERS.find((l) => l.id === state.layer)!;
   const legend = $("legend");
+  const scale = def.scale
+    ? (() => {
+        const { stops, unit } = def.scale;
+        const n = stops.length - 1;
+        const gradient = stops.map(([, c], k) => `${c} ${((k / n) * 100).toFixed(1)}%`).join(", ");
+        const deg = unit === "°";
+        const ticks = stops
+          .map(([v], k) => {
+            let label = (k === 0 && v === 1 ? "0" : String(v)) + (deg ? "°" : "");
+            if (k === n) label += "+";
+            const edge = k === 0 ? "first" : k === n ? "last" : "";
+            const at = k === n ? "right:0" : `left:${((k / n) * 100).toFixed(1)}%`;
+            return `<span class="${edge}" style="${at}">${label}</span>`;
+          })
+          .join("");
+        return `<div class="scale"><div class="scale-bar" style="background:linear-gradient(to right, ${gradient})"></div><div class="scale-ticks">${ticks}</div></div>`;
+      })()
+    : "";
   legend.innerHTML =
-    `<p class="legend-title">${def.legendTitle}</p>` +
+    `<p class="legend-title">${def.legendTitle}${def.scale && def.scale.unit !== "°" ? ` (${def.scale.unit})` : ""}</p>` +
+    scale +
     (def.legend.length
       ? `<ul>${def.legend.map((i) => `<li><span style="background:${i.color}"></span>${i.label}</li>`).join("")}</ul>`
       : "") +

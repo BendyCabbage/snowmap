@@ -190,6 +190,34 @@ input {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
+.scale {
+  margin: 2px 0 0;
+}
+
+.scale-bar {
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.scale-ticks {
+  position: relative;
+  height: 18px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-ticks span {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+}
+
+.scale-ticks span.first,
+.scale-ticks span.last {
+  transform: none;
+}
+
 .legend-note {
   margin: 6px 0 0;
   font-size: 13px;

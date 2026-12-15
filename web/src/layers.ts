@@ -15,31 +15,41 @@ export interface LayerDef {
   name: string;
   legendTitle: string;
   legend: LegendItem[];
+  /** Continuous colour scale: drawn as a bar with the stops evenly spaced, as the ramp interpolates. */
+  scale?: { stops: [number, string][]; unit: string };
   note?: string;
 }
 
 export const CONCERN_COLORS = ["#c9d1d6", "#9db89b", "#f0b23e", "#e4570f"];
 export const CONCERN_NAMES = ["no data", "low", "moderate", "high"];
 
+// Continuous scales. Each runs through several hues so neighbouring values stay tellable apart,
+// and gets darker as values grow. Colours are interpolated linearly between stops.
 const DEPTH_STOPS: [number, string][] = [
-  [1, "#e4eef5"],
-  [50, "#a9c9de"],
-  [100, "#6fa1c4"],
-  [200, "#3f74a0"],
-  [300, "#24476b"],
+  [1, "#dff3ee"],
+  [25, "#8fd8c8"],
+  [50, "#3fb0c0"],
+  [100, "#2f78c4"],
+  [150, "#4c4fb8"],
+  [200, "#6a2e9a"],
+  [300, "#3b0f52"],
 ];
 const NEW_SNOW_STOPS: [number, string][] = [
-  [1, "#efe9f7"],
-  [10, "#d2c2ea"],
-  [30, "#a58ad2"],
-  [60, "#7451b0"],
-  [100, "#4b2d80"],
+  [1, "#e3f4ff"],
+  [5, "#8ccbf5"],
+  [10, "#3d8fe6"],
+  [20, "#6b4fd8"],
+  [30, "#a93fc4"],
+  [50, "#d9348a"],
+  [80, "#b3123f"],
 ];
-const SLOPE_CLASSES: [number, string, string][] = [
-  [30, "#f4e04d", "30–35°"],
-  [35, "#f19a2e", "35–40°"],
-  [40, "#d7301f", "40–45°"],
-  [45, "#7b3294", "over 45°"],
+// The same colours as the former 30/35/40/45° classes, now as a gradient from 30° up.
+const SLOPE_MIN_DEG = 30;
+const SLOPE_STOPS: [number, string][] = [
+  [30, "#f4e04d"],
+  [35, "#f19a2e"],
+  [40, "#d7301f"],
+  [45, "#7b3294"],
 ];
 
 export const LAYERS: LayerDef[] = [
@@ -48,21 +58,24 @@ export const LAYERS: LayerDef[] = [
     id: "depth",
     name: "Snow depth",
     legendTitle: "Snow depth",
-    legend: DEPTH_STOPS.map(([v, c]) => ({ color: c, label: `${v === 1 ? "0" : v} cm` })),
+    legend: [],
+    scale: { stops: DEPTH_STOPS, unit: "cm" },
   },
   {
     id: "newsnow",
     name: "New snow",
     legendTitle: "New snow, last 3 days",
-    legend: NEW_SNOW_STOPS.map(([v, c]) => ({ color: c, label: `${v === 1 ? "0" : v} cm` })),
+    legend: [],
+    scale: { stops: NEW_SNOW_STOPS, unit: "cm" },
     note: "Measured at each station's flat field, interpolated by elevation",
   },
   {
     id: "slope",
     name: "Slope angle",
     legendTitle: "Slope angle",
-    legend: SLOPE_CLASSES.map(([, c, l]) => ({ color: c, label: l })),
-    note: "Most avalanches release on slopes steeper than 30°",
+    legend: [],
+    scale: { stops: SLOPE_STOPS, unit: "°" },
+    note: "Shown from 30°, where most avalanches release",
   },
   {
     id: "concern",
@@ -95,7 +108,7 @@ function ramp(stops: [number, string][]): (v: number) => [number, number, number
 
 const depthRamp = ramp(DEPTH_STOPS);
 const newSnowRamp = ramp(NEW_SNOW_STOPS);
-const slopeRgb = SLOPE_CLASSES.map(([, c]) => hexToRgb(c));
+const slopeRamp = ramp(SLOPE_STOPS);
 const concernRgb = CONCERN_COLORS.map(hexToRgb);
 
 /** profiles[stationIndex][sector] -> index into SeasonIndex.profiles */
@@ -142,9 +155,7 @@ export function paintLayer(
       let a = 0;
 
       if (layer === "slope") {
-        let k = -1;
-        for (let c = SLOPE_CLASSES.length - 1; c >= 0; c--) if (slope >= SLOPE_CLASSES[c][0]) { k = c; break; }
-        if (k >= 0) { rgb = slopeRgb[k]; a = 200; }
+        if (slope >= SLOPE_MIN_DEG) { rgb = slopeRamp(slope); a = 200; }
       } else if (season && lookup) {
         const sec = t.sector[cell];
         const lo = t.stationLo[cell];
