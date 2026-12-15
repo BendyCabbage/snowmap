@@ -102,6 +102,8 @@ export interface SeasonIndex {
   hs: number[][];
   /** [profile][date] concern level 0..3 */
   concern: number[][];
+  /** [profile][date] continuous concern score 1.0..3.0 (rounds to the level), 0 for no data */
+  score: number[][];
   /** [station][date] new snow in 24 h / 72 h at the flat field, cm */
   hn24: Record<string, number[]>;
   hn72: Record<string, number[]>;
@@ -115,6 +117,7 @@ export interface SeasonIndex {
 export interface WeakLayerOut {
   depth: number;
   grain: string;
+  pUnstable: number; // SLF instability model, 0..1
   sk38: number;
   ccl: number | null;
   persistent: boolean;
@@ -131,6 +134,7 @@ export interface LayersOut {
   hh: number[]; // hand hardness index 1..6
   sk38: number[];
   ccl: (number | null)[];
+  p: (number | null)[]; // SLF instability model P_unstable, null where it does not apply
 }
 
 export interface ProfileOut {
@@ -142,6 +146,7 @@ export interface ProfileOut {
   stabilityClass: number;
   surfaceHoarMm: number | null;
   level: number;
+  score: number; // continuous concern 1.0..3.0, 0 for no data
   problems: string[];
   reasons: string[];
   weakLayer: WeakLayerOut | null;

@@ -3,6 +3,7 @@
 // colours, and snow temperature runs along a top axis with 0 °C at the right.
 
 import type { ProfileOut } from "../../shared/data-format.ts";
+import { instabilityColor } from "./layers.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -43,14 +44,15 @@ function niceStep(range: number): number {
 export function renderProfileChart(p: ProfileOut): SVGSVGElement {
   const W = 360;
   const H = 380;
-  const m = { top: 34, right: 12, bottom: 34, left: 40 };
+  const m = { top: 34, right: 12, bottom: 34, left: 52 };
+  const strip = { x: m.left - 11, w: 8 }; // P_unstable column, left of the layers
   const pw = W - m.left - m.right;
   const ph = H - m.top - m.bottom;
   const L = p.layers;
   const n = L.top.length;
 
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "profile-chart", role: "img" });
-  const weakTxt = p.weakLayer ? `, weakest layer ${p.weakLayer.depth} cm below the surface` : "";
+  const weakTxt = p.weakLayer ? `, least stable layer ${p.weakLayer.depth} cm below the surface` : "";
   svg.setAttribute("aria-label", `Simulated snow profile, ${p.hs} cm deep with ${n} layers${weakTxt}.`);
 
   const hMax = Math.max(30, Math.ceil((p.hs * 1.08) / 10) * 10);
@@ -72,7 +74,7 @@ export function renderProfileChart(p: ProfileOut): SVGSVGElement {
   const step = niceStep(hMax);
   for (let cm = 0; cm <= hMax; cm += step) {
     el("line", { x1: m.left, x2: right, y1: yOf(cm), y2: yOf(cm) }, grid);
-    const t = el("text", { x: m.left - 6, y: yOf(cm) + 4, "text-anchor": "end", class: "tick" }, svg);
+    const t = el("text", { x: strip.x - 4, y: yOf(cm) + 4, "text-anchor": "end", class: "tick" }, svg);
     t.textContent = String(cm);
   }
   const yLabel = el("text", { x: 4, y: m.top - 8, class: "axis-label" }, svg);
@@ -102,9 +104,26 @@ export function renderProfileChart(p: ProfileOut): SVGSVGElement {
       layers,
     );
     const depth = p.hs - L.top[i];
-    el("title", {}, rect).textContent =
+    const pu = L.p[i];
+    const info =
       `${g.name} (${g.code}), ${L.gs[i]} mm, ${L.rho[i]} kg/m³, ${L.T[i]} °C` +
-      `, hardness ${HARDNESS[Math.round(L.hh[i])] ?? "?"}, ${depth.toFixed(0)}–${(p.hs - bottom).toFixed(0)} cm below the surface`;
+      `, hardness ${HARDNESS[Math.round(L.hh[i])] ?? "?"}, ${depth.toFixed(0)}–${(p.hs - bottom).toFixed(0)} cm below the surface` +
+      (pu === null ? "" : `, instability ${pu.toFixed(2)}`);
+    el("title", {}, rect).textContent = info;
+    if (pu !== null) {
+      const cell = el(
+        "rect",
+        {
+          x: strip.x,
+          y: yOf(L.top[i]),
+          width: strip.w,
+          height: Math.max(0.6, yOf(bottom) - yOf(L.top[i])),
+          fill: instabilityColor(pu),
+        },
+        layers,
+      );
+      el("title", {}, cell).textContent = `Instability (SLF model) ${pu.toFixed(2)}: ${info}`;
+    }
   }
 
   // Temperature, top axis, 0 °C at the right edge
@@ -134,7 +153,7 @@ export function renderProfileChart(p: ProfileOut): SVGSVGElement {
     el("line", { x1: m.left, x2: right, y1: y, y2: y }, g);
     el("path", { d: `M ${m.left + 8} ${y - 7} L ${m.left} ${y - 7} L ${m.left} ${y + 7} L ${m.left + 8} ${y + 7}` }, g);
     const label = el("text", { x: m.left + 12, y: y - 5 }, g);
-    label.textContent = `Weakest layer, ${p.weakLayer.depth.toFixed(0)} cm down`;
+    label.textContent = `Least stable layer, ${p.weakLayer.depth.toFixed(0)} cm down`;
   }
 
   // Surface hoar on top

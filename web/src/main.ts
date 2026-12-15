@@ -6,7 +6,7 @@ import "./style.css";
 import * as THREE from "three";
 import type { SeasonIndex } from "../../shared/data-format.ts";
 import { loadDay, loadRegions, loadSeason, loadTerrain, type Terrain } from "./data.ts";
-import { CONCERN_COLORS, LAYERS, paintLayer, primaryStation, profileLookup, type LayerId } from "./layers.ts";
+import { concernColor, LAYERS, paintLayer, primaryStation, profileLookup, type LayerId } from "./layers.ts";
 import { BULLETIN_URL, bulletinSummaryHtml } from "./bulletin.ts";
 import { profileLabel, renderPanel } from "./panel.ts";
 import { TerrainView, type PickedCell } from "./terrain.ts";
@@ -94,10 +94,16 @@ function renderLayerControls() {
   const legend = $("legend");
   const scale = def.scale
     ? (() => {
-        const { stops, unit } = def.scale;
+        const { stops, unit, bands } = def.scale;
         const n = stops.length - 1;
         const gradient = stops.map(([, c], k) => `${c} ${((k / n) * 100).toFixed(1)}%`).join(", ");
         const deg = unit === "°";
+        if (bands) {
+          const pos = (v: number) => (((v - stops[0][0]) / (stops[n][0] - stops[0][0])) * 100).toFixed(1);
+          const marks = bands.slice(1).map((b) => `<i style="left:${pos(b.from)}%"></i>`).join("");
+          const labels = bands.map((b) => `<span style="left:${pos((b.from + b.to) / 2)}%">${b.label}</span>`).join("");
+          return `<div class="scale"><div class="scale-bar" style="background:linear-gradient(to right, ${gradient})">${marks}</div><div class="scale-ticks">${labels}</div></div>`;
+        }
         const ticks = stops
           .map(([v], k) => {
             let label = (k === 0 && v === 1 ? "0" : String(v)) + (deg ? "°" : "");
@@ -111,7 +117,7 @@ function renderLayerControls() {
       })()
     : "";
   legend.innerHTML =
-    `<p class="legend-title">${def.legendTitle}${def.scale && def.scale.unit !== "°" ? ` (${def.scale.unit})` : ""}</p>` +
+    `<p class="legend-title">${def.legendTitle}${def.scale?.unit && def.scale.unit !== "°" ? ` (${def.scale.unit})` : ""}</p>` +
     scale +
     (def.legend.length
       ? `<ul>${def.legend.map((i) => `<li><span style="background:${i.color}"></span>${i.label}</li>`).join("")}</ul>`
@@ -161,17 +167,18 @@ function renderTimeline() {
   ctx.clearRect(0, 0, w, 14);
   if (!sp) return;
   const n = season.dates.length;
-  const levels = season.concern[sp.index];
+  const scores = season.score[sp.index];
   for (let i = 0; i < n; i++) {
     const x0 = (i / n) * w;
     const bw = Math.max(1, w / n - 0.5);
-    ctx.fillStyle = CONCERN_COLORS[levels[i]];
+    const color = concernColor(scores[i]);
+    ctx.fillStyle = color;
     if (isForecast(season, i)) {
       // Forecast days: a thinner bar with an outline, so they read as less certain.
       ctx.globalAlpha = 0.55;
       ctx.fillRect(x0, 5, bw, 4);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = CONCERN_COLORS[levels[i]];
+      ctx.strokeStyle = color;
       ctx.strokeRect(x0 + 0.5, 3.5, bw - 1, 7);
     } else {
       ctx.fillRect(x0, 3, bw, 8);

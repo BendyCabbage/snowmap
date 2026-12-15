@@ -135,6 +135,7 @@ function main() {
       profiles,
       hs: profiles.map(() => []),
       concern: profiles.map(() => []),
+      score: profiles.map(() => []),
       hn24: Object.fromEntries(stations.map((s) => [s.code, []])),
       hn72: Object.fromEntries(stations.map((s) => [s.code, []])),
       bulletins: dates.map((d) => bulletinFor(bulletins, d)),
@@ -163,11 +164,13 @@ function main() {
           stabilityClass: snap.stabilityClass,
           surfaceHoarMm: snap.surfaceHoarMm === null ? null : round(snap.surfaceHoarMm),
           level: c.level,
+          score: c.score,
           problems: c.problems,
           reasons: c.reasons,
           weakLayer: c.weakLayer && {
             ...c.weakLayer,
             depth: round(c.weakLayer.depth),
+            pUnstable: round(c.weakLayer.pUnstable, 2),
             sk38: round(c.weakLayer.sk38, 2),
             ccl: c.weakLayer.ccl === null ? null : round(c.weakLayer.ccl, 2),
           },
@@ -184,11 +187,13 @@ function main() {
             hh: L.map((l) => round(l.hh)),
             sk38: L.map((l) => round(l.sk38, 2)),
             ccl: L.map((l) => (l.ccl === null ? null : round(l.ccl, 2))),
+            p: snap.pUnstable.map((v) => (Number.isFinite(v) ? round(v, 2) : null)),
           },
         };
         day.profiles[p.id] = out;
         index.hs[pi][di] = out.hs;
         index.concern[pi][di] = out.level;
+        index.score[pi][di] = out.score;
         if (p.sector === 0) {
           index.hn24[p.station][di] = out.hn24;
           index.hn72[p.station][di] = out.hn72;
@@ -230,6 +235,10 @@ function main() {
         url: "https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/",
       },
       { text: "Snow model: SNOWPACK 3.7.0, WSL Institute for Snow and Avalanche Research SLF", url: "https://snowpack.slf.ch" },
+      {
+        text: "Layer instability: random forest model by Mayer et al. (2022), SLF (MIT licence)",
+        url: "https://doi.org/10.5194/tc-16-4593-2022",
+      },
       {
         text: "Terrain and imagery: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE)",
         url: "https://www.swisstopo.admin.ch",

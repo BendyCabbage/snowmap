@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { SECTORS, type ProfileRef, type SectorIndex, type StationInfo } from "../../shared/data-format.ts";
 import { concatMet, MET, maxOver, readMet, rowAt, type MetSeries } from "./met.ts";
 import { readPro, toSnapshot, type ProfileSnapshot } from "./pro.ts";
-import { ROOT } from "./region.ts";
+import { instability } from "./instability.ts";
+import { loadRegion, ROOT } from "./region.ts";
 import type { ProblemContext } from "./concern.ts";
 
 export const PROFILE_HOUR_UTC = 6; // 07:00 CET: overnight conditions, as at the morning bulletin
@@ -123,13 +124,16 @@ export function loadSeasonData(seasonId: string, stations: StationInfo[], withFo
   const times = dates.map((d) => dateTime.get(d)!);
   const firstForecast = useForecast ? dates.findIndex((d) => d > lastMeasuredDate) : -1;
 
+  const slopeAngle = loadRegion().virtual_slope_angle_deg;
   const snaps: ProfileSnapshot[][] = [];
   const ctx: ProblemContext[][] = [];
   for (const p of profiles) {
     const met = mets.get(p.id)!;
     const flat = mets.get(profileId(p.station, 0))!;
     const byDate = byProfile.get(p.id)!;
-    snaps.push(dates.map((d) => byDate.get(d)!));
+    const daySnaps = dates.map((d) => byDate.get(d)!);
+    for (const sn of daySnaps) sn.pUnstable = instability(sn.layers, p.sector === 0 ? 0 : slopeAngle);
+    snaps.push(daySnaps);
     ctx.push(
       times.map((time) => {
         const r = rowAt(flat, time);
