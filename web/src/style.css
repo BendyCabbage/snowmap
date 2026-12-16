@@ -59,6 +59,10 @@ input {
   cursor: crosshair;
 }
 
+#scene canvas:active {
+  cursor: grabbing;
+}
+
 .label-layer {
   position: absolute;
   top: 0;
@@ -83,6 +87,93 @@ input {
   border-radius: 50%;
   background: var(--ink);
   box-shadow: 0 0 0 1px var(--ink), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Map navigation */
+.nav {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: right 0.2s ease;
+}
+
+body:has(.panel:not([hidden])) .nav {
+  right: calc(var(--panel-w) + 36px);
+}
+
+.nav > button,
+.nav-help summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.nav > button:hover,
+.nav-help summary:hover {
+  background: #fff;
+}
+
+.nav svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nav-compass {
+  border-radius: 50% !important;
+}
+
+.nav-help {
+  position: relative;
+}
+
+.nav-help summary {
+  list-style: none;
+  font-size: 16px;
+}
+
+.nav-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.nav-help dl {
+  position: absolute;
+  top: 0;
+  right: 44px;
+  width: 230px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+}
+
+.nav-help dt {
+  font-weight: 600;
+}
+
+.nav-help dd {
+  margin: 0 0 6px;
+  color: var(--graphite);
+}
+
+.nav-help dd:last-child {
+  margin-bottom: 0;
 }
 
 /* Title and season */
@@ -788,6 +879,20 @@ body:has(.panel:not([hidden])) .attribution {
   }
 
   .panel {
+  .nav {
+    top: auto;
+    right: 10px;
+    bottom: 200px;
+  }
+
+  .nav-help {
+    display: none;
+  }
+
+  body:has(.panel:not([hidden])) .nav {
+    display: none;
+  }
+
     top: auto;
     left: 0;
     right: 0;

@@ -1,9 +1,9 @@
 // three.js terrain: a heightfield mesh draped with the aerial photo, a per-cell data overlay
-// and a fixed north-west hillshade, plus station labels and click picking.
+// and a fixed north-west hillshade, plus station labels, click picking and map-style navigation.
 
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { TerrainCameraControls, type ViewState } from "./camera-controls.ts";
 import type { Terrain } from "./data.ts";
 
 export interface PickedCell {
@@ -50,12 +50,14 @@ const fragmentShader = /* glsl */ `
 export class TerrainView {
   readonly overlayData: Uint8Array;
   onPick: (p: PickedCell) => void = () => {};
+  /** Called after the camera moves, with the heading in radians (0 looks north, π/2 looks west). */
+  onHeading: (heading: number) => void = () => {};
+  readonly controls: TerrainCameraControls;
 
   private renderer: THREE.WebGLRenderer;
   private labels: CSS2DRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
-  private controls: OrbitControls;
   private overlayTex: THREE.DataTexture;
   private material: THREE.ShaderMaterial;
   private marker: CSS2DObject;
@@ -77,17 +79,6 @@ export class TerrainView {
     container.appendChild(this.labels.domElement);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 10, 60000);
-    // Start south-east of Davos looking north-west up towards Weissfluhjoch.
-    this.camera.position.set(4200, 3600, 5200);
-
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(-400, 700, -300);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
-    this.controls.maxPolarAngle = Math.PI * 0.47;
-    this.controls.minDistance = 400;
-    this.controls.maxDistance = 16000;
-    this.controls.addEventListener("change", () => (this.needsRender = true));
 
     // Geometry: one vertex per grid cell centre.
     const pos = new Float32Array(w * h * 3);
@@ -160,10 +151,37 @@ export class TerrainView {
       this.scene.add(obj);
     }
 
-    this.bindPicking();
+    this.controls = new TerrainCameraControls(
+      this.camera,
+      this.renderer.domElement,
+      {
+        raycast: (ndc) => this.raycastGround(ndc),
+        heightAt: (x, z) => this.heightAt(x, z),
+        halfExtent: { x: (w * res) / 2, z: (h * res) / 2 },
+      },
+      TerrainView.homeView(),
+    );
+    this.controls.onChange = () => {
+      this.needsRender = true;
+      this.onHeading(this.controls.view.heading);
+    };
+    this.controls.onTap = (ndc) => {
+      const hit = this.pickAt(ndc);
+      if (hit) this.onPick(hit);
+    };
+
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
     this.loop();
+  }
+
+  /** The opening view: south-east of Davos looking north-west up towards Weissfluhjoch. */
+  static homeView(): ViewState {
+    return { pivot: new THREE.Vector3(-400, 700, -300), heading: 0.696, tilt: 1.186, distance: 7730 };
+  }
+
+  resetView(): void {
+    this.controls.flyToView(TerrainView.homeView());
   }
 
   /** World position on the surface for LV95 coordinates. */
@@ -214,46 +232,41 @@ export class TerrainView {
   }
 
   /** March along the view ray until it goes below the terrain, then refine by bisection. */
-  private pickRay(ndcX: number, ndcY: number): PickedCell | null {
+  private raycastGround(ndc: THREE.Vector2): THREE.Vector3 | null {
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    ray.setFromCamera(ndc, this.camera);
     const { origin, direction } = ray.ray;
+    const at = (d: number) => origin.clone().addScaledVector(direction, d);
+    const below = (d: number) => {
+      const p = at(d);
+      const g = this.heightAt(p.x, p.z);
+      return g !== null && p.y <= g;
+    };
     const step = this.t.meta.resolution * 0.5;
     let prev = 0;
     for (let d = step; d < 60000; d += step) {
-      const px = origin.x + direction.x * d;
-      const pz = origin.z + direction.z * d;
-      const ground = this.heightAt(px, pz);
-      if (ground !== null && origin.y + direction.y * d <= ground) {
+      if (below(d)) {
         let lo = prev, hi = d;
         for (let it = 0; it < 12; it++) {
           const mid = (lo + hi) / 2;
-          const g = this.heightAt(origin.x + direction.x * mid, origin.z + direction.z * mid);
-          if (g !== null && origin.y + direction.y * mid <= g) hi = mid;
+          if (below(mid)) hi = mid;
           else lo = mid;
         }
-        const { width: w, height: h, resolution: res } = this.t.meta;
-        const x = Math.floor((origin.x + direction.x * hi + (w * res) / 2) / res);
-        const y = Math.floor((origin.z + direction.z * hi + (h * res) / 2) / res);
-        if (x < 0 || y < 0 || x >= w || y >= h) return null;
-        return { x, y, cell: y * w + x };
+        return at(hi);
       }
       prev = d;
     }
     return null;
   }
 
-  private bindPicking(): void {
-    const el = this.renderer.domElement;
-    let down: { x: number; y: number } | null = null;
-    el.addEventListener("pointerdown", (e) => (down = { x: e.clientX, y: e.clientY }));
-    el.addEventListener("pointerup", (e) => {
-      // Ignore drags: only a click (little movement) selects a point.
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
-      const r = el.getBoundingClientRect();
-      const hit = this.pickRay(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-      if (hit) this.onPick(hit);
-    });
+  private pickAt(ndc: THREE.Vector2): PickedCell | null {
+    const p = this.raycastGround(ndc);
+    if (!p) return null;
+    const { width: w, height: h, resolution: res } = this.t.meta;
+    const x = Math.floor((p.x + (w * res) / 2) / res);
+    const y = Math.floor((p.z + (h * res) / 2) / res);
+    if (x < 0 || y < 0 || x >= w || y >= h) return null;
+    return { x, y, cell: y * w + x };
   }
 
   private resize(): void {
@@ -267,7 +280,7 @@ export class TerrainView {
 
   private loop = (): void => {
     requestAnimationFrame(this.loop);
-    this.controls.update();
+    this.controls.update(performance.now());
     if (!this.needsRender) return;
     this.needsRender = false;
     this.renderer.render(this.scene, this.camera);

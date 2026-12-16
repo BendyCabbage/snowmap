@@ -11,7 +11,30 @@
     <title>Snowmap</title>
   </head>
   <body>
-    <div id="scene" aria-label="3D terrain map. Click a slope to see its simulated snow profile."></div>
+    <div id="scene" aria-label="3D terrain map. Drag to move, right-drag or Shift-drag to rotate and tilt, scroll to zoom, double-click to centre on a slope. Click a slope to see its simulated snow profile."></div>
+
+    <div class="nav" role="group" aria-label="Map navigation">
+      <button class="nav-compass" id="nav-north" title="Face north" aria-label="Face north">
+        <svg viewBox="0 0 24 24" aria-hidden="true" id="nav-needle">
+          <path d="M12 2 16 12H8z" fill="var(--orange)" />
+          <path d="M12 22 8 12h8z" fill="currentColor" opacity="0.45" />
+        </svg>
+      </button>
+      <button id="nav-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="nav-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="nav-home" title="Reset view" aria-label="Reset view">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+      </button>
+      <details class="nav-help">
+        <summary title="Map controls" aria-label="Map controls">?</summary>
+        <dl>
+          <dt>Move</dt><dd>Drag · arrows / WASD</dd>
+          <dt>Rotate &amp; tilt</dt><dd>Right-drag or Shift-drag · Q/E, R/F · two-finger twist and drag</dd>
+          <dt>Zoom</dt><dd>Scroll or pinch · +/−</dd>
+          <dt>Centre on a slope</dt><dd>Double-click</dd>
+        </dl>
+      </details>
+    </div>
 
     <header class="titlebar">
       <h1 id="region-name">Snowmap</h1>
