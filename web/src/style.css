@@ -359,6 +359,7 @@ body:has(.panel:not([hidden])) .attribution {
 .danger-3 { background: #ff9900; }
 .danger-4 { background: #ff0000; color: #fff; }
 .danger-5 { background: #a80000; color: #fff; }
+.danger-none { background: none; color: var(--graphite); box-shadow: inset 0 0 0 1px var(--rule); }
 
 .stale {
   margin: 6px 0 2px;

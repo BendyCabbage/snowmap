@@ -76,7 +76,7 @@ export function renderPanel(
   const verdict =
     level > 0
       ? `<p class="verdict-level">${levelName[0].toUpperCase()}${levelName.slice(1)} concern</p>
-         <p class="verdict-meta">Model score ${formatScore(p.score)} of 3, not the avalanche danger level</p>`
+         <p class="verdict-meta">Model score ${formatScore(p.score)} of 3</p>`
       : `<p class="verdict-level">No model data</p>`;
   const problems = p.problems.length ? `<p class="verdict-problems">${p.problems.map((x) => `<span>${esc(x)}</span>`).join("")}</p>` : "";
 
@@ -103,7 +103,7 @@ export function renderPanel(
     ${notice ? `<p class="forecast-note">Forecast day. New snow comes from a weather model, so treat amounts as rough.</p>` : ""}
     ${slope < 25 ? `<p class="note">This spot is ${slope}°. Slopes under 30° rarely release, but check what is above you.</p>` : ""}
     <ul class="reasons">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
-    ${bulletinAtHtml(bulletin, t.dem[cell], aspect)}
+    ${bulletinAtHtml(bulletin, t.dem[cell], aspect, notice !== null)}
     <figure class="chart">${weakCaption}</figure>
     <ul class="grain-legend"></ul>
     <dl class="stats">
