@@ -69,13 +69,31 @@ export function bulletinSummaryHtml(b: BulletinSummary | null | undefined, futur
   return `<a class="bulletin-source" href="${BULLETIN_URL}" target="_blank" rel="noopener">SLF bulletin</a>${ratings}${problems}<span class="bulletin-published">${published[0].toUpperCase()}${published.slice(1)}</span>`;
 }
 
-/** What the bulletin says for one elevation and aspect, for the profile panel. */
-export function bulletinAtHtml(b: BulletinSummary | null | undefined, elevation: number, aspect: string | null): string {
-  if (!b) return "";
+function bulletinHere(chipHtml: string, text: string): string {
+  return `<div class="bulletin-here">${chipHtml}<p>${text}</p></div>`;
+}
+
+/**
+ * What the bulletin says for one elevation and aspect, for the profile panel. Always returns a
+ * line, so the model's concern is never shown without pointing to the official forecast.
+ */
+export function bulletinAtHtml(
+  b: BulletinSummary | null | undefined,
+  elevation: number,
+  aspect: string | null,
+  future = false,
+): string {
+  const link = `<a href="${BULLETIN_URL}" target="_blank" rel="noopener">SLF bulletin</a>`;
+  const noChip = `<span class="danger-chip danger-none" aria-hidden="true">–</span>`;
+  const check = "Check the latest one before going into avalanche terrain.";
+  if (!b) {
+    const missing = future ? `The ${link} for this day is not out yet.` : `No ${link} for this day.`;
+    return bulletinHere(noChip, `${missing} ${check}`);
+  }
   const rating = b.ratings
     .filter((r) => inBand(elevation, r.lower, r.upper))
     .sort((a, c) => c.level - a.level)[0];
-  if (!rating) return "";
+  if (!rating) return bulletinHere(noChip, `The ${link} gives no danger level for ${fmtInt.format(Math.round(elevation))} m.`);
   const named = b.problems
     .filter((p) => PROBLEM_NAMES[p.type] && inBand(elevation, p.lower, p.upper))
     .filter((p) => aspect === null || p.aspects.length === 0 || p.aspects.includes(aspect))
@@ -84,8 +102,8 @@ export function bulletinAtHtml(b: BulletinSummary | null | undefined, elevation:
   const problems = named.length
     ? `It names ${named.join(" and ")} for ${where}.`
     : `It names no avalanche problem for ${where}, which usually means the danger here is a little lower.`;
-  return `<div class="bulletin-here">
-      ${chip(rating.level, rating.subdivision)}
-      <p><a href="${BULLETIN_URL}" target="_blank" rel="noopener">SLF bulletin</a> for ${fmtInt.format(Math.round(elevation))} m: ${dangerText(rating.level, rating.subdivision)}. ${problems}</p>
-    </div>`;
+  return bulletinHere(
+    chip(rating.level, rating.subdivision),
+    `${link} for ${fmtInt.format(Math.round(elevation))} m: ${dangerText(rating.level, rating.subdivision)}. ${problems}`,
+  );
 }

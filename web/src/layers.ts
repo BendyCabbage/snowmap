@@ -147,6 +147,29 @@ export function concernColor(score: number): string {
   return score >= 1 ? css(concernRamp(score)) : NO_DATA_COLOR;
 }
 
+const luminance = (rgb: [number, number, number]) => {
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const INK = "#1f2a36";
+const INK_L = luminance(hexToRgb(INK));
+
+/**
+ * Background and text colours for a field filled with a concern score's colour: ink or white,
+ * whichever reads better, with the background darkened just enough for 4.5:1 if needed.
+ */
+export function concernFieldColors(score: number): { bg: string; ink: string } {
+  if (score < 1) return { bg: NO_DATA_COLOR, ink: INK };
+  let rgb = concernRamp(score);
+  const l = luminance(rgb);
+  if ((l + 0.05) / (INK_L + 0.05) >= 4.5) return { bg: css(rgb), ink: INK };
+  for (let k = 0; k < 40 && 1.05 / (luminance(rgb) + 0.05) < 4.5; k++) rgb = rgb.map((c) => c * 0.97) as typeof rgb;
+  return { bg: css(rgb), ink: "#fff" };
+}
+
 /** CSS colour for a layer's P_unstable. */
 export function instabilityColor(p: number): string {
   return css(instabilityRamp(p));

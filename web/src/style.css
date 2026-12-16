@@ -359,6 +359,7 @@ body:has(.panel:not([hidden])) .attribution {
 .danger-3 { background: #ff9900; }
 .danger-4 { background: #ff0000; color: #fff; }
 .danger-5 { background: #a80000; color: #fff; }
+.danger-none { background: none; color: var(--graphite); box-shadow: inset 0 0 0 1px var(--rule); }
 
 .stale {
   margin: 6px 0 2px;
@@ -445,7 +446,7 @@ body:has(.panel:not([hidden])) .attribution {
   bottom: 16px;
   width: var(--panel-w);
   overflow-y: auto;
-  padding: 20px 22px 24px;
+  padding: 0 22px 22px;
   border-radius: 14px;
   background: rgba(246, 248, 250, 0.97);
   box-shadow: var(--shadow);
@@ -465,111 +466,96 @@ body:has(.panel:not([hidden])) .attribution {
 
 .panel-close {
   position: absolute;
-  top: 10px;
+  z-index: 1;
+  top: 12px;
   right: 12px;
   width: 32px;
   height: 32px;
   border: none;
   border-radius: 50%;
-  background: none;
-  font-size: 24px;
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  color: var(--graphite);
-}
-
-.panel-close:hover {
-  background: rgba(31, 42, 54, 0.08);
   color: var(--ink);
 }
 
-.panel h2 {
-  margin: 0 36px 4px 0;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.2;
+.panel-close:hover {
+  background: #fff;
 }
 
-.panel h3 {
-  margin: 0 0 4px;
+/* The verdict: a field in the slope's concern colour, like a danger board at the trailhead. */
+.verdict {
+  margin: 0 -22px 16px;
+  padding: 16px 22px 18px;
+  background: var(--verdict-bg);
+  color: var(--verdict-ink);
+}
+
+.verdict h2 {
+  margin: 0 40px 14px 0;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
-.source,
-.note {
-  margin: 0 0 12px;
-  color: var(--graphite);
-  font-size: 14px;
-}
-
-.concern {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin: 14px 0 6px;
-}
-
-.concern-swatch {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-}
-
-.concern-level {
+.verdict-level {
   margin: 0;
-  font-size: 19px;
+  font-size: 38px;
   font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
 }
 
-.concern-score {
-  margin-left: 6px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  color: var(--graphite);
+.verdict-meta {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 500;
 }
 
-.problems {
+.verdict-problems {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 3px 0 0;
+  gap: 6px;
+  margin: 12px 0 0;
 }
 
-.problems span {
-  padding: 0 7px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  font-size: 13px;
+.verdict-problems span {
+  padding: 1px 9px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel .note,
+.forecast-note {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--graphite);
+}
+
+.forecast-note {
+  padding-left: 10px;
+  border-left: 2px dashed var(--glacier);
 }
 
 .reasons {
-  margin: 8px 0 14px;
+  margin: 0 0 16px;
   padding-left: 18px;
 }
 
 .reasons li {
-  margin-bottom: 3px;
-}
-
-.forecast-note {
-  margin: 10px 0 0;
-  padding: 8px 12px;
-  border: 1px dashed var(--glacier);
-  border-radius: 6px;
-  color: var(--ink);
-  font-size: 14px;
+  margin-bottom: 4px;
 }
 
 .bulletin-here {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  margin: 0 0 14px;
-  padding: 9px 12px;
-  border-left: 3px solid var(--glacier);
-  background: rgba(79, 134, 174, 0.08);
+  margin: 0 0 16px;
+  font-size: 14px;
 }
 
 .bulletin-here .danger-chip {
@@ -585,57 +571,81 @@ body:has(.panel:not([hidden])) .attribution {
   font-weight: 600;
 }
 
-.weak-callout {
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--orange);
-  background: rgba(228, 87, 15, 0.07);
-}
-
-.weak-callout p {
-  margin: 0 0 8px;
-}
-
-.weak-callout dl,
-.stats {
+.chart {
   margin: 0;
-  display: grid;
-  gap: 6px 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
 }
 
-.weak-callout dl {
-  grid-template-columns: 1fr 1fr;
+.chart figcaption {
+  margin: 6px 0 8px;
+  font-size: 14.5px;
 }
 
-.weak-callout dt,
-.stats dt {
-  font-size: 13px;
-  color: var(--graphite);
-}
-
-.weak-callout dd,
-.stats dd {
-  margin: 0;
-  font-size: 18px;
+.chart figcaption strong {
   font-weight: 600;
 }
 
-.weak-callout dd span {
-  display: block;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--graphite);
+.chart figcaption.flagged strong {
+  color: #b8440b;
 }
 
 .stats {
-  grid-template-columns: 1fr 1fr;
-  padding: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 12px 0;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
 
-.chart {
-  margin: 14px 0 6px;
+.stats dt,
+.tests dt {
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.stats dd,
+.tests dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.stats dd.hint,
+.tests dd.hint {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--graphite);
+}
+
+.more {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--graphite);
+}
+
+.more summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.more p {
+  margin: 8px 0 0;
+}
+
+.tests {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 10px 0 0;
+}
+
+.tests dd {
+  font-size: 17px;
+  color: var(--ink);
 }
 
 .profile-chart {
@@ -715,7 +725,7 @@ body:has(.panel:not([hidden])) .attribution {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  margin: 0;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
   font-size: 13px;
@@ -733,10 +743,6 @@ body:has(.panel:not([hidden])) .attribution {
   border-radius: 2px;
 }
 
-.grain-legend abbr {
-  color: var(--graphite);
-  text-decoration: none;
-}
 
 /* Loading and errors */
 .loading {
