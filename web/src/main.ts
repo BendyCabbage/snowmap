@@ -280,6 +280,13 @@ async function main() {
     void renderSelection();
   };
   $("panel-close").addEventListener("click", closePanel);
+  const needle = $("nav-needle");
+  view.onHeading = (heading) => (needle.style.transform = `rotate(${heading}rad)`);
+  view.onHeading(view.controls.view.heading);
+  $("nav-north").addEventListener("click", () => view.controls.faceNorth());
+  $("nav-zoom-in").addEventListener("click", () => view.controls.zoomBy(-1));
+  $("nav-zoom-out").addEventListener("click", () => view.controls.zoomBy(1));
+  $("nav-home").addEventListener("click", () => view.resetView());
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.picked) closePanel();
   });
